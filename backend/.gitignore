@@ -33,3 +33,5 @@ npm-debug.log*
 /storage/framework/sessions/*
 /storage/framework/views/*
 .phpunit.cache/
+ngrok.exe
+*.exe
