@@ -10,12 +10,14 @@ use Illuminate\Support\Facades\Log;
 class PackingController extends Controller
 {
     /**
-     * Fetch all packing records in descending order for history.
+     * Fetch all packing records with customer details in descending order.
      */
     public function index()
     {
         try {
-            $records = PackingRecord::orderBy('packing_date', 'desc')
+            // Added eager loading for customer relationship
+            $records = PackingRecord::with('customer')
+                                    ->orderBy('packing_date', 'desc')
                                     ->orderBy('created_at', 'desc')
                                     ->get();
             return response()->json($records, 200);
@@ -26,11 +28,12 @@ class PackingController extends Controller
     }
 
     /**
-     * Store a new packing record with strict validation.
+     * Store a new packing record including customer association.
      */
     public function store(Request $request)
     {
         $validated = $request->validate([
+            'customer_id' => 'nullable|exists:customers,id',
             'product_name' => 'required|string|max:255',
             'batch_reference' => 'required|string|max:100',
             'pack_size' => 'required|string',
@@ -39,17 +42,11 @@ class PackingController extends Controller
         ]);
 
         try {
-            $record = PackingRecord::create([
-                'product_name' => $validated['product_name'],
-                'batch_reference' => $validated['batch_reference'],
-                'pack_size' => $validated['pack_size'],
-                'quantity_packed' => $validated['quantity_packed'],
-                'packing_date' => $validated['packing_date'],
-            ]);
+            $record = PackingRecord::create($validated);
 
             return response()->json([
                 'message' => 'Packing record created successfully',
-                'data' => $record
+                'data' => $record->load('customer')
             ], 201);
 
         } catch (\Exception $e) {
@@ -59,11 +56,12 @@ class PackingController extends Controller
     }
 
     /**
-     * Update an existing packing record.
+     * Update an existing packing record and its customer reference.
      */
     public function update(Request $request, $id)
     {
         $validated = $request->validate([
+            'customer_id' => 'nullable|exists:customers,id',
             'product_name' => 'required|string|max:255',
             'batch_reference' => 'required|string|max:100',
             'pack_size' => 'required|string',
@@ -77,7 +75,7 @@ class PackingController extends Controller
 
             return response()->json([
                 'message' => 'Packing record updated successfully',
-                'data' => $record
+                'data' => $record->load('customer')
             ], 200);
         } catch (\Exception $e) {
             Log::error("Error updating packing record: " . $e->getMessage());
@@ -85,9 +83,6 @@ class PackingController extends Controller
         }
     }
 
-    /**
-     * Delete a packing record.
-     */
     public function destroy($id)
     {
         try {
@@ -99,4 +94,4 @@ class PackingController extends Controller
             return response()->json(['message' => 'Failed to delete record'], 500);
         }
     }
-} 
+}

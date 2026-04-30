@@ -1,7 +1,10 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AdminLayout from './layouts/AdminLayout';
-import { AuthProvider, useAuth } from './context/AuthContext'; 
+import { AuthProvider, useAuth } from './context/AuthContext';
+
+// Import Toaster and toast
+import { Toaster } from 'react-hot-toast';
 
 // Import pages
 import Dashboard from './pages/Dashboard';
@@ -18,12 +21,8 @@ import StockList from './components/Inventory/StockList';
 import BlendingForm from './components/Inventory/BlendingForm';
 import KitchenIssueForm from './components/Inventory/KitchenIssueForm';
 import PackingForm from './components/Production/PackingForm';
+import CustomerForm from './components/Customers/CustomerForm';
 
-/**
- * ProtectedRoute Wrapper
- * Ensures that only authenticated users can access the nested routes.
- * Redirects unauthenticated users to the login page.
- */
 const ProtectedRoute = ({ children }) => {
     const { user, loading } = useAuth();
     
@@ -58,40 +57,67 @@ function AppContent() {
                     </ProtectedRoute>
                 }
             >
-                {/* Default Dashboard Route */}
                 <Route index element={<Dashboard />} />
                 
-                {/* Master Data Routes */}
                 <Route path="brands" element={<BrandForm />} /> 
                 <Route path="suppliers" element={<SupplierForm />} />
+                
+                {/* Temporary Mapping Customers to SupplierForm to avoid crash until CustomerForm is created */}
+                <Route path="customers" element={<CustomerForm />} />
+                
                 <Route path="materials" element={<MaterialForm />} />
                 
-                {/* Inventory Management Routes */}
                 <Route path="brn" element={<BrnForm />} />
                 <Route path="stock/raw" element={<StockList />} />
+                
+                {/* Intermediate and Kitchen Routes hidden from UI but routes preserved */}
                 <Route path="stock/intermediate" element={<BlendingForm />} />
                 <Route path="kitchen" element={<KitchenIssueForm />} />
                 
-                {/* Production & Reporting Routes */}
                 <Route path="packing" element={<PackingForm />} />
                 <Route path="reports" element={<Reports />} />
             </Route>
 
-            {/* Fallback for undefined routes */}
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
     );
 }
 
-/**
- * Main Application Component
- * Wrapped with BrowserRouter and AuthProvider to provide routing and auth context.
- */
 function App() {
     return (
         <BrowserRouter>
             <AuthProvider> 
                 <AppContent />
+                
+                {/* Notification Toaster Configuration */}
+                <Toaster
+                    position="top-right"
+                    reverseOrder={false}
+                    gutter={8}
+                    toastOptions={{
+                        duration: 4000,
+                        style: {
+                            background: '#0f172a', // Slate 900
+                            color: '#f8fafc',      // Slate 50
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            backdropFilter: 'blur(10px)',
+                            borderRadius: '12px',
+                            padding: '12px 16px',
+                        },
+                        success: {
+                            iconTheme: {
+                                primary: '#10b981', // Emerald 500
+                                secondary: '#fff',
+                            },
+                        },
+                        error: {
+                            iconTheme: {
+                                primary: '#ef4444', // Red 500
+                                secondary: '#fff',
+                            },
+                        },
+                    }}
+                />
             </AuthProvider>
         </BrowserRouter>
     );

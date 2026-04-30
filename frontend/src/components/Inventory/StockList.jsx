@@ -6,8 +6,8 @@ const StockList = () => {
     const [stocks, setStocks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
-    const [locationFilter, setLocationFilter] = useState('All');
-    // Mobile view eke accordion logic ekata
+    // Modified: Initialized to 'Raw' since we only want to show raw stock now
+    const [locationFilter, setLocationFilter] = useState('Raw');
     const [expandedId, setExpandedId] = useState(null);
 
     useEffect(() => {
@@ -32,8 +32,11 @@ const StockList = () => {
     const filteredStocks = stocks.filter(s => {
         const matchesSearch = s.raw_material.item_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             s.batch_number.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesLocation = locationFilter === 'All' || s.location === locationFilter;
-        return matchesSearch && matchesLocation;
+        
+        // Professional Filter: Only show 'Raw' store items as per client's new requirement
+        const isRawLocation = s.location === 'Raw' || s.location === 'raw';
+        
+        return matchesSearch && isRawLocation;
     });
 
     const getExpiryStatus = (date) => {
@@ -52,19 +55,19 @@ const StockList = () => {
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500 pb-10 px-4 md:px-0">
-            {/* Summary Dashboard Area - Responsive Grid */}
+            {/* Summary Dashboard Area */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="bg-white/5 border border-white/10 p-5 rounded-2xl flex items-center gap-4 shadow-lg backdrop-blur-md">
                     <div className="p-3 bg-blue-500/20 rounded-xl text-blue-400"><Package size={24} /></div>
                     <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Total Batches</p>
+                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Total Raw Batches</p>
                         <h4 className="text-xl font-bold text-gray-100">{filteredStocks.length}</h4>
                     </div>
                 </div>
                 <div className="bg-white/5 border border-white/10 p-5 rounded-2xl flex items-center gap-4 shadow-lg backdrop-blur-md">
                     <div className="p-3 bg-green-500/20 rounded-xl text-green-400"><DollarSign size={24} /></div>
                     <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Inventory Value</p>
+                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Raw Inventory Value</p>
                         <h4 className="text-xl font-bold text-gray-100">Rs. {totalValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</h4>
                     </div>
                 </div>
@@ -82,8 +85,8 @@ const StockList = () => {
                 <div className="flex items-center gap-3 text-purple-400 self-start lg:self-center">
                     <div className="p-2 bg-purple-500/10 rounded-lg"><Database size={24} /></div>
                     <div>
-                        <h2 className="text-xl font-bold text-gray-100 tracking-tight">Stock Inventory</h2>
-                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">Global Batch Management</p>
+                        <h2 className="text-xl font-bold text-gray-100 tracking-tight">Raw Material Stock</h2>
+                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">In-Store Inventory Only</p>
                     </div>
                 </div>
                 
@@ -92,38 +95,36 @@ const StockList = () => {
                         <Search className="absolute left-3 top-2.5 text-gray-500" size={16} />
                         <input 
                             type="text" 
-                            placeholder="Search materials..." 
+                            placeholder="Search raw materials..." 
                             className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:border-purple-500 outline-none transition-all text-white placeholder:text-gray-600"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
                     </div>
-                    <div className="relative w-full sm:w-auto">
+                    {/* Location Filter Hidden as it's now Raw only */}
+                    {/* <div className="relative w-full sm:w-auto">
                         <Filter className="absolute left-3 top-2.5 text-gray-500" size={16} />
                         <select 
                             className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:border-purple-500 outline-none appearance-none text-white cursor-pointer min-w-[180px]"
                             value={locationFilter}
                             onChange={(e) => setLocationFilter(e.target.value)}
                         >
-                            <option value="All">All Locations</option>
                             <option value="Raw">Raw Store</option>
-                            <option value="Intermediate">Intermediate</option>
-                            <option value="Kitchen">Kitchen Store</option>
                         </select>
-                    </div>
+                    </div> */}
                 </div>
             </div>
 
-            {/* Table Section - Desktop & Card Section - Mobile */}
+            {/* Table Section */}
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-                {/* Desktop Table View (Visible on md and up) */}
+                {/* Desktop Table View */}
                 <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead className="bg-white/10 text-gray-400 text-[10px] uppercase tracking-[0.15em]">
                             <tr>
                                 <th className="p-5 font-bold">Material Description</th>
                                 <th className="p-5 font-bold">Batch Reference</th>
-                                <th className="p-5 font-bold text-center">Location</th>
+                                {/* <th className="p-5 font-bold text-center">Location</th> */}
                                 <th className="p-5 font-bold text-right">Unit Value</th>
                                 <th className="p-5 font-bold text-right">Stock Level</th>
                             </tr>
@@ -132,7 +133,7 @@ const StockList = () => {
                             {loading ? (
                                 <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">Loading inventory data...</td></tr>
                             ) : filteredStocks.length === 0 ? (
-                                <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">No matching stock records found.</td></tr>
+                                <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">No matching raw stock records found.</td></tr>
                             ) : (
                                 filteredStocks.map(stock => {
                                     const expiry = getExpiryStatus(stock.expiry_date);
@@ -162,11 +163,11 @@ const StockList = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="p-5 text-center">
+                                            {/* <td className="p-5 text-center">
                                                 <span className="text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shadow-sm">
                                                     {stock.location}
                                                 </span>
-                                            </td>
+                                            </td> */}
                                             <td className="p-5 text-right">
                                                 <div className="text-green-400 font-mono font-medium">
                                                     Rs. {parseFloat(stock.unit_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}
@@ -189,7 +190,7 @@ const StockList = () => {
                     </table>
                 </div>
 
-                {/* Mobile Card View (Visible below md) */}
+                {/* Mobile Card View */}
                 <div className="md:hidden divide-y divide-white/5">
                     {loading ? (
                         <div className="p-10 text-center text-gray-500">Loading...</div>
@@ -201,7 +202,6 @@ const StockList = () => {
                             const isExpanded = expandedId === stock.id;
                             return (
                                 <div key={stock.id} className="flex flex-col border-l-4 border-transparent active:border-purple-500 transition-all">
-                                    {/* Card Header (Visible) */}
                                     <div 
                                         className="p-4 flex justify-between items-center cursor-pointer bg-white/[0.02]"
                                         onClick={() => toggleExpand(stock.id)}
@@ -221,7 +221,6 @@ const StockList = () => {
                                         </div>
                                     </div>
 
-                                    {/* Card Content (Dropdown logic) */}
                                     {isExpanded && (
                                         <div className="p-4 bg-black/20 border-t border-white/5 space-y-4 animate-in slide-in-from-top-2 duration-200">
                                             <div className="grid grid-cols-2 gap-4">
@@ -231,12 +230,12 @@ const StockList = () => {
                                                         <Hash size={12} /> {stock.batch_number}
                                                     </div>
                                                 </div>
-                                                <div>
+                                                {/* <div>
                                                     <p className="text-[9px] text-gray-500 uppercase font-bold tracking-widest mb-1">Location</p>
                                                     <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase">
                                                         {stock.location}
                                                     </span>
-                                                </div>
+                                                </div> */}
                                                 <div>
                                                     <p className="text-[9px] text-gray-500 uppercase font-bold tracking-widest mb-1">Unit Cost</p>
                                                     <p className="text-green-400 font-mono text-xs font-bold">Rs. {parseFloat(stock.unit_cost).toFixed(2)}</p>

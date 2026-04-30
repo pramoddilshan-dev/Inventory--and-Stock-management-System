@@ -10,7 +10,7 @@ use Exception;
 
 class ReportController extends Controller
 {
-    // ... (getCostAnalytics and getStockReports remain the same to avoid breaking anything)
+    // getCostAnalytics සහ getStockReports වෙනස් කර නැත (Break වීම වැලැක්වීමට)
 
     public function getCostAnalytics(Request $request)
     {
@@ -110,52 +110,31 @@ class ReportController extends Controller
         }
     }
 
-    public function getTraceabilityReport()
+    /**
+     * Updated Packing & Distribution Flow Report
+     */
+    public function getTraceabilityReport(Request $request)
     {
         try {
-            // 1. Blending Flows (Raw -> Intermediate)
-            $blendingFlow = DB::table('blending_records')
-                ->join('raw_materials', 'blending_records.raw_material_id', '=', 'raw_materials.id')
-                // Join stocks to get unit cost for input
-                ->leftJoin('stocks', function($join) {
-                    $join->on('blending_records.raw_material_id', '=', 'stocks.raw_material_id')
-                         ->on('blending_records.input_batch_number', '=', 'stocks.batch_number');
-                })
-                ->select(
-                    'blending_records.blending_date as Date',
-                    'raw_materials.item_name as Material',
-                    'blending_records.input_batch_number as In_Batch',
-                    'blending_records.new_batch_number as Out_Batch',
-                    'blending_records.input_weight as Qty',
-                    DB::raw("'Raw to Intermediate' as Flow_Type"),
-                    'stocks.unit_cost as Unit_Price',
-                    DB::raw('(blending_records.input_weight * stocks.unit_cost) as Total_Value')
-                );
+            $start = $request->filled('start_date') ? Carbon::parse($request->query('start_date'))->startOfDay() : Carbon::now()->subMonths(3);
+            $end = $request->filled('end_date') ? Carbon::parse($request->query('end_date'))->endOfDay() : Carbon::now()->endOfDay();
 
-            // 2. Kitchen Issue Flows (Raw/Intermediate -> Kitchen)
-            $kitchenFlow = DB::table('kitchen_issues')
-                ->join('raw_materials', 'kitchen_issues.raw_material_id', '=', 'raw_materials.id')
-                ->leftJoin('stocks', function($join) {
-                    $join->on('kitchen_issues.raw_material_id', '=', 'stocks.raw_material_id')
-                         ->on('kitchen_issues.batch_number', '=', 'stocks.batch_number');
-                })
+            $packingFlow = DB::table('packing_records')
+                ->leftJoin('customers', 'packing_records.customer_id', '=', 'customers.id')
                 ->select(
-                    'kitchen_issues.issue_date as Date',
-                    'raw_materials.item_name as Material',
-                    'kitchen_issues.batch_number as In_Batch',
-                    DB::raw("'KITCHEN' as Out_Batch"),
-                    'kitchen_issues.quantity as Qty',
-                    DB::raw("CONCAT(kitchen_issues.source_level, ' to Kitchen') as Flow_Type"),
-                    'stocks.unit_cost as Unit_Price',
-                    DB::raw('(kitchen_issues.quantity * stocks.unit_cost) as Total_Value')
-                );
-
-            // Combine both using Union
-            $fullFlow = $blendingFlow->unionAll($kitchenFlow)
-                ->orderBy('Date', 'desc')
+                    'packing_records.packing_date as Date',
+                    'packing_records.product_name as Product',
+                    'packing_records.batch_reference as Batch_Ref',
+                    'packing_records.pack_size as Pack_Size',
+                    'packing_records.quantity_packed as Qty',
+                    'customers.name as Customer_Name',
+                    DB::raw("'PACKING' as Flow_Type")
+                )
+                ->whereBetween('packing_records.packing_date', [$start, $end])
+                ->orderBy('packing_records.packing_date', 'desc')
                 ->get();
 
-            return response()->json($fullFlow);
+            return response()->json($packingFlow);
         } catch (Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
