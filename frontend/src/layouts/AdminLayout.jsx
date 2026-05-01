@@ -20,9 +20,9 @@ const AdminLayout = () => {
         { name: 'BRN Entry', path: '/brn', icon: <FileText size={20} /> },
         { name: 'Raw Stock', path: '/stock/raw', icon: <Database size={20} /> },
         // Intermediate and Kitchen are hidden but codes are preserved below
-        /* { name: 'Intermediate', path: '/stock/intermediate', icon: <Beaker size={20} /> },
+        { name: 'Intermediate', path: '/stock/intermediate', icon: <Beaker size={20} /> },
         { name: 'Kitchen', path: '/kitchen', icon: <ChefHat size={20} /> }, 
-        */
+        
         { name: 'Packing', path: '/packing', icon: <Box size={20} /> },
         { name: 'Reports', path: '/reports', icon: <BarChart3 size={20} /> },
     ];

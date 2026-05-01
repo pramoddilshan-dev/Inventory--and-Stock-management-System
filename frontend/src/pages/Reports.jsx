@@ -3,17 +3,25 @@ import axios from '../api/axios';
 import { 
     BarChart3, TrendingUp, Wallet, ArrowUpRight, 
     Calendar, Download, Filter, Package, 
-    Activity, MoveRight, User, Loader2, ChevronDown, ChevronUp
+    Activity, MoveRight, User, Loader2, ChevronDown, ChevronUp,
+    PieChart as PieIcon, LayoutDashboard, History
 } from 'lucide-react';
+import { 
+    BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
+    PieChart as RechartsPieChart, Pie, Cell, Legend 
+} from 'recharts';
 
 const Reports = () => {
-    const [activeTab, setActiveTab] = useState('costs');
+    const [activeTab, setActiveTab] = useState('dashboard');
     const [reportData, setReportData] = useState({ summary: {}, by_category: [], valuation: [], detailed_costs: [] });
     const [stockData, setStockData] = useState([]);
     const [packingData, setPackingData] = useState([]);
+    const [flowData, setFlowData] = useState([]);
     const [dateRange, setDateRange] = useState({ start: '', end: '' });
     const [loading, setLoading] = useState(false);
-    const [isFilterOpen, setIsFilterOpen] = useState(false); // For mobile filter toggle
+    const [isFilterOpen, setIsFilterOpen] = useState(false);
+
+    const COLORS = ['#8b5cf6', '#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#ec4899', '#06b6d4', '#84cc16'];
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -22,15 +30,18 @@ const Reports = () => {
             if (dateRange.start) params.start_date = dateRange.start;
             if (dateRange.end) params.end_date = dateRange.end;
 
-            const [costRes, stockRes, flowRes] = await Promise.all([
+            const results = await Promise.allSettled([
                 axios.get('/reports/costs', { params }),
                 axios.get('/reports/stocks', { params }),
-                axios.get('/reports/traceability', { params })
+                axios.get('/reports/traceability', { params }),
+                axios.get('/reports/flow', { params })
             ]);
             
-            setReportData(costRes.data);
-            setStockData(stockRes.data);
-            setPackingData(flowRes.data);
+            if (results[0].status === 'fulfilled') setReportData(results[0].value.data);
+            if (results[1].status === 'fulfilled') setStockData(results[1].value.data);
+            if (results[2].status === 'fulfilled') setPackingData(results[2].value.data);
+            if (results[3].status === 'fulfilled') setFlowData(results[3].value.data);
+
         } catch (err) {
             console.error("Pro-Report Error:", err);
         } finally {
@@ -69,114 +80,205 @@ const Reports = () => {
     };
 
     return (
-        <div className="w-full max-w-[1600px] mx-auto space-y-6 p-2 md:p-6 pb-20">
+        <div className="w-full max-w-[1600px] mx-auto space-y-6 p-2 md:p-6 pb-20 text-gray-200">
             
             {/* Header Section */}
-            <div className="bg-[#1a1c2e]/50 backdrop-blur-xl border border-white/10 p-5 md:p-8 rounded-3xl shadow-2xl overflow-hidden relative">
+            <div className="bg-[#1a1c2e]/50 backdrop-blur-xl border border-white/10 p-5 md:p-8 rounded-3xl shadow-2xl overflow-hidden">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                     <div className="flex items-center gap-4">
                         <div className="p-3 bg-purple-500/20 text-purple-400 rounded-2xl border border-white/5">
                             <BarChart3 size={28} />
                         </div>
                         <div>
-                            <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">Management Reports</h1>
-                            <p className="text-gray-400 text-xs md:text-sm mt-1">Inventory valuation and distribution analytics</p>
+                            <h1 className="text-xl md:text-2xl font-bold text-white tracking-tight">Intelligence Reports</h1>
+                            <p className="text-gray-400 text-xs md:text-sm mt-1">Data-driven insights for inventory & flow</p>
                         </div>
                     </div>
 
-                    {/* Filter Controls - Responsive */}
                     <div className="flex flex-col gap-3">
-                        <div className="lg:hidden">
-                             <button 
-                                onClick={() => setIsFilterOpen(!isFilterOpen)}
-                                className="w-full flex items-center justify-between bg-white/5 p-3 rounded-xl text-sm font-bold text-gray-300 border border-white/10"
-                             >
-                                <span className="flex items-center gap-2"><Filter size={16}/> Date Filters</span>
-                                {isFilterOpen ? <ChevronUp size={16}/> : <ChevronDown size={16}/>}
-                             </button>
-                        </div>
-
-                        <div className={`${isFilterOpen ? 'flex' : 'hidden'} lg:flex flex-col sm:flex-row items-center gap-3 bg-black/40 p-2 rounded-2xl border border-white/5`}>
-                            <div className="flex gap-2 w-full sm:w-auto border-b sm:border-b-0 sm:border-r border-white/10 pb-2 sm:pb-0 sm:pr-4">
-                                <button onClick={() => setQuickFilter(7)} className="flex-1 sm:flex-none px-4 py-2 text-[10px] font-black uppercase bg-white/5 rounded-xl hover:bg-purple-600 hover:text-white transition-all">Weekly</button>
-                                <button onClick={() => setQuickFilter(30)} className="flex-1 sm:flex-none px-4 py-2 text-[10px] font-black uppercase bg-white/5 rounded-xl hover:bg-purple-600 hover:text-white transition-all">Monthly</button>
+                        <div className="flex flex-col sm:flex-row items-center gap-3 bg-black/40 p-2 rounded-2xl border border-white/5">
+                            <div className="flex gap-2 w-full sm:w-auto border-white/10 sm:border-r sm:pr-4">
+                                <button onClick={() => setQuickFilter(7)} className="flex-1 sm:flex-none px-4 py-2 text-[10px] font-black uppercase bg-white/5 rounded-xl hover:bg-purple-600 transition-all">7D</button>
+                                <button onClick={() => setQuickFilter(30)} className="flex-1 sm:flex-none px-4 py-2 text-[10px] font-black uppercase bg-white/5 rounded-xl hover:bg-purple-600 transition-all">30D</button>
                             </div>
-                            <div className="flex items-center gap-2 px-2 w-full sm:w-auto justify-between sm:justify-start">
-                                <Calendar size={16} className="text-purple-400 hidden sm:block" />
-                                <input type="date" value={dateRange.start} className="bg-transparent text-xs outline-none text-gray-300 w-full sm:w-auto" onChange={(e) => setDateRange({...dateRange, start: e.target.value})} />
+                            <div className="flex items-center gap-2 px-2">
+                                <input type="date" value={dateRange.start} className="bg-transparent text-xs outline-none text-gray-300" onChange={(e) => setDateRange({...dateRange, start: e.target.value})} />
                                 <span className="text-gray-600 text-xs">to</span>
-                                <input type="date" value={dateRange.end} className="bg-transparent text-xs outline-none text-gray-300 w-full sm:w-auto" onChange={(e) => setDateRange({...dateRange, end: e.target.value})} />
+                                <input type="date" value={dateRange.end} className="bg-transparent text-xs outline-none text-gray-300" onChange={(e) => setDateRange({...dateRange, end: e.target.value})} />
                             </div>
-                            <button onClick={fetchData} className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-lg">
-                                <Filter size={14} /> Apply
+                            <button onClick={fetchData} className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl font-black text-[10px] uppercase flex items-center justify-center gap-2">
+                                <Filter size={14} /> Update
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Summary Cards - Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                <div className="bg-[#1a1c2e]/50 backdrop-blur-xl border border-blue-500/20 p-6 rounded-3xl relative overflow-hidden group transition-all hover:translate-y-[-4px]">
-                    <div className="absolute -right-4 -top-4 bg-blue-500/10 w-24 h-24 rounded-full blur-3xl group-hover:bg-blue-500/20 transition-all"></div>
-                    <Wallet className="text-blue-400 mb-4" size={28} />
-                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-[0.2em]">Total Inventory Value</p>
-                    <h2 className="text-2xl md:text-3xl font-mono font-black mt-2 text-white">
-                        Rs. {reportData.summary?.total_inventory_value?.toLocaleString() || 0}
-                    </h2>
-                </div>
-                
-                <div className="bg-[#1a1c2e]/50 backdrop-blur-xl border border-emerald-500/20 p-6 rounded-3xl relative overflow-hidden group transition-all hover:translate-y-[-4px]">
-                    <div className="absolute -right-4 -top-4 bg-emerald-500/10 w-24 h-24 rounded-full blur-3xl group-hover:bg-emerald-500/20 transition-all"></div>
-                    <TrendingUp className="text-emerald-400 mb-4" size={28} />
-                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-[0.2em]">Period Spending</p>
-                    <h2 className="text-2xl md:text-3xl font-mono font-black mt-2 text-white">
-                        Rs. {reportData.summary?.total_spending?.toLocaleString() || 0}
-                    </h2>
-                </div>
-
-                <div className="bg-[#1a1c2e]/50 backdrop-blur-xl border border-purple-500/20 p-6 rounded-3xl relative overflow-hidden group transition-all hover:translate-y-[-4px] sm:col-span-2 lg:col-span-1">
-                    <div className="absolute -right-4 -top-4 bg-purple-500/10 w-24 h-24 rounded-full blur-3xl group-hover:bg-purple-500/20 transition-all"></div>
-                    <Package className="text-purple-400 mb-4" size={28} />
-                    <p className="text-gray-400 text-[10px] font-black uppercase tracking-[0.2em]">Packing Records</p>
-                    <h2 className="text-2xl md:text-3xl font-mono font-black mt-2 text-white">
-                        {packingData.length || 0}
-                    </h2>
-                </div>
+            {/* Summary Analytics Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                    { label: 'Inventory Value', val: `Rs. ${reportData.summary?.total_inventory_value?.toLocaleString()}`, icon: Wallet, color: 'text-blue-400', bg: 'border-blue-500/20' },
+                    { label: 'Period Spending', val: `Rs. ${reportData.summary?.total_spending?.toLocaleString()}`, icon: TrendingUp, color: 'text-emerald-400', bg: 'border-emerald-500/20' },
+                    { label: 'Flow Transactions', val: flowData.length, icon: History, color: 'text-orange-400', bg: 'border-orange-500/20' },
+                    { label: 'Packing Units', val: packingData.length, icon: Package, color: 'text-purple-400', bg: 'border-purple-500/20' }
+                ].map((card, i) => (
+                    <div key={i} className={`bg-[#1a1c2e]/50 backdrop-blur-xl border ${card.bg} p-6 rounded-3xl transition-all hover:translate-y-[-4px]`}>
+                        <card.icon className={card.color} size={24} />
+                        <p className="text-gray-500 text-[10px] font-black uppercase tracking-widest mt-4">{card.label}</p>
+                        <h2 className="text-xl md:text-2xl font-mono font-black mt-1 text-white">{card.val || 0}</h2>
+                    </div>
+                ))}
             </div>
 
-            {/* Tab Navigation */}
+            {/* Main Tabs */}
             <div className="flex gap-4 md:gap-8 border-b border-white/5 px-2 overflow-x-auto scrollbar-hide">
-                {['costs', 'inventory', 'flow'].map((tab) => (
+                {[
+                    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+                    { id: 'costs', label: 'Purchases', icon: Wallet },
+                    { id: 'inventory', label: 'Stocks', icon: Package },
+                    { id: 'flow', label: 'Material Flow', icon: Activity },
+                    { id: 'dist', label: 'Distribution', icon: MoveRight }
+                ].map((tab) => (
                     <button 
-                        key={tab} 
-                        onClick={() => setActiveTab(tab)}
-                        className={`pb-4 text-[10px] md:text-xs font-black tracking-widest uppercase transition-all whitespace-nowrap ${activeTab === tab ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-500 hover:text-gray-300'}`}
+                        key={tab.id} 
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex items-center gap-2 pb-4 text-[10px] md:text-xs font-black tracking-widest uppercase transition-all whitespace-nowrap ${activeTab === tab.id ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-500 hover:text-gray-300'}`}
                     >
-                        {tab === 'flow' ? 'Packing & Distribution' : tab}
+                        <tab.icon size={14} /> {tab.label}
                     </button>
                 ))}
             </div>
 
             {/* Content Area */}
-            <div className="bg-[#1a1c2e]/40 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden shadow-2xl min-h-[400px]">
+            <div className="bg-[#1a1c2e]/40 backdrop-blur-xl border border-white/10 rounded-3xl overflow-hidden shadow-2xl min-h-[500px]">
                 {loading ? (
                     <div className="flex flex-col items-center justify-center h-96 space-y-4">
                         <Loader2 className="w-12 h-12 text-purple-500 animate-spin" />
-                        <p className="text-gray-500 font-black uppercase tracking-widest text-[10px] animate-pulse">Analyzing System Data...</p>
+                        <p className="text-gray-500 font-black uppercase tracking-widest text-[10px]">Processing Data...</p>
                     </div>
                 ) : (
                     <div className="p-4 md:p-8">
-                        {activeTab === 'costs' && (
-                            <div className="space-y-6">
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                        <div className="w-1.5 h-6 bg-purple-500 rounded-full"></div>
-                                        Detailed Material Cost Report
+                        
+                        {activeTab === 'dashboard' && (
+                            <div className="flex flex-col gap-8"> {/* Changed from grid to flex-col for stacked view */}
+                                
+                                {/* Spending Chart */}
+                                <div className="bg-black/20 p-6 rounded-3xl border border-white/5 w-full">
+                                    <h3 className="text-sm font-black uppercase tracking-widest text-gray-400 mb-6 flex items-center gap-2">
+                                        <div className="w-1 h-4 bg-purple-500"></div> Total Spending by Category
                                     </h3>
-                                    <button onClick={() => handleExport(reportData.detailed_costs, 'Detailed_Costs_Report')} className="w-full md:w-auto flex items-center justify-center gap-2 bg-purple-500/10 border border-purple-500/20 px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-purple-400 hover:bg-purple-500 hover:text-white transition-all shadow-lg shadow-purple-500/5">
-                                        <Download size={16} /> Download Costs CSV
+                                    <div className="h-[400px] min-h-[300px] w-full">
+                                        <ResponsiveContainer width="99%" height="100%">
+                                            <BarChart data={reportData.by_category || []} margin={{ top: 10, right: 30, left: 0, bottom: 20 }}>
+                                                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                                                <XAxis dataKey="category" stroke="#6b7280" fontSize={10} tick={{fill: '#9ca3af'}} interval={0} />
+                                                <YAxis stroke="#6b7280" fontSize={10} tick={{fill: '#9ca3af'}} />
+                                                <Tooltip 
+                                                    cursor={{fill: 'rgba(255,255,255,0.05)'}}
+                                                    contentStyle={{backgroundColor: '#1a1c2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', fontSize: '12px'}} 
+                                                />
+                                                <Bar dataKey="total_spent" fill="#8b5cf6" radius={[6, 6, 0, 0]} barSize={50} />
+                                            </BarChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+
+                                {/* Pie Chart */}
+                                <div className="bg-black/20 p-6 rounded-3xl border border-white/5 w-full">
+                                    <h3 className="text-sm font-black uppercase tracking-widest text-gray-400 mb-6 flex items-center gap-2">
+                                        <div className="w-1 h-4 bg-emerald-500"></div> Inventory Valuation Mix
+                                    </h3>
+                                    <div className="h-[400px] min-h-[300px] w-full">
+                                        <ResponsiveContainer width="99%" height="100%">
+                                            <RechartsPieChart>
+                                                <Pie
+                                                    data={reportData.by_category || []}
+                                                    dataKey="total_spent"
+                                                    nameKey="category"
+                                                    innerRadius={80}
+                                                    outerRadius={120}
+                                                    paddingAngle={5}
+                                                    stroke="none"
+                                                >
+                                                    {(reportData.by_category || []).map((entry, index) => (
+                                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                                    ))}
+                                                </Pie>
+                                                <Tooltip 
+                                                    contentStyle={{backgroundColor: '#1a1c2e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', fontSize: '12px'}}
+                                                />
+                                                <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{fontSize: '11px', color: '#9ca3af'}} />
+                                            </RechartsPieChart>
+                                        </ResponsiveContainer>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* --- MATERIAL FLOW TAB --- */}
+                        {activeTab === 'flow' && (
+                            <div className="space-y-6">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <div className="w-1.5 h-6 bg-orange-500 rounded-full"></div> Material Movement Log
+                                    </h3>
+                                    <button onClick={() => handleExport(flowData, 'Material_Flow')} className="px-4 py-2 bg-orange-500/10 text-orange-400 rounded-xl text-[10px] font-black uppercase border border-orange-500/20 hover:bg-orange-500 hover:text-white transition-all">
+                                        Export CSV
                                     </button>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                                    <div className="bg-orange-500/5 p-5 rounded-2xl border border-orange-500/10">
+                                        <p className="text-[10px] font-black uppercase text-orange-500/60">Stock In</p>
+                                        <h4 className="text-2xl font-black text-orange-400">{flowData.filter(f => f.Transaction_Type === 'IN').length} <span className="text-xs">Events</span></h4>
+                                    </div>
+                                    <div className="bg-blue-500/5 p-5 rounded-2xl border border-blue-500/10">
+                                        <p className="text-[10px] font-black uppercase text-blue-500/60">Stock Out</p>
+                                        <h4 className="text-2xl font-black text-blue-400">{flowData.filter(f => f.Transaction_Type === 'OUT').length} <span className="text-xs">Events</span></h4>
+                                    </div>
+                                </div>
+                                <div className="overflow-x-auto rounded-2xl border border-white/5">
+                                    <table className="w-full text-left">
+                                        <thead className="bg-white/5">
+                                            <tr className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
+                                                <th className="p-5">Date</th>
+                                                <th className="p-5">Material</th>
+                                                <th className="p-5 text-center">Type</th>
+                                                <th className="p-5 text-right">Quantity</th>
+                                                <th className="p-5">Reference</th>
+                                                <th className="p-5">Note</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-white/5 bg-black/20 text-xs">
+                                            {flowData.map((f, i) => (
+                                                <tr key={i} className="hover:bg-white/[0.03]">
+                                                    <td className="p-5 text-gray-400">{new Date(f.Date).toLocaleString()}</td>
+                                                    <td className="p-5 font-bold text-white">{f.Material}</td>
+                                                    <td className="p-5 text-center">
+                                                        <span className={`px-2 py-1 rounded text-[9px] font-black ${f.Transaction_Type === 'IN' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                                                            {f.Transaction_Type}
+                                                        </span>
+                                                    </td>
+                                                    <td className={`p-5 text-right font-bold ${f.Transaction_Type === 'IN' ? 'text-emerald-400' : 'text-red-400'}`}>
+                                                        {f.Transaction_Type === 'IN' ? '+' : '-'}{f.Qty}
+                                                    </td>
+                                                    <td className="p-5 font-mono text-gray-500">{f.Reference}</td>
+                                                    <td className="p-5 text-gray-500 italic">{f.Note}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* --- PURCHASES TAB --- */}
+                        {activeTab === 'costs' && (
+                             <div className="space-y-6">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <div className="w-1.5 h-6 bg-purple-500 rounded-full"></div> Purchase History
+                                    </h3>
+                                    <button onClick={() => handleExport(reportData.detailed_costs, 'Cost_Report')} className="px-4 py-2 bg-purple-500/10 text-purple-400 rounded-xl text-[10px] font-black border border-purple-500/20">CSV</button>
                                 </div>
                                 <div className="overflow-x-auto rounded-2xl border border-white/5">
                                     <table className="w-full text-left min-w-[800px]">
@@ -190,33 +292,31 @@ const Reports = () => {
                                                 <th className="p-5 text-right text-emerald-400">Total Cost</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-white/5 bg-black/20">
+                                        <tbody className="divide-y divide-white/5 bg-black/20 text-xs">
                                             {reportData.detailed_costs?.map((c, i) => (
-                                                <tr key={i} className="hover:bg-white/[0.03] transition-colors group">
-                                                    <td className="p-5 font-mono text-xs text-gray-500">{c.BRN_No}</td>
-                                                    <td className="p-5 text-xs text-gray-400">{new Date(c.Added_Date).toLocaleDateString()}</td>
+                                                <tr key={i} className="hover:bg-white/[0.03]">
+                                                    <td className="p-5 font-mono text-gray-500">{c.BRN_No}</td>
+                                                    <td className="p-5 text-gray-400">{new Date(c.Added_Date).toLocaleDateString()}</td>
                                                     <td className="p-5 font-bold text-gray-200">{c.Material_Name}</td>
-                                                    <td className="p-5 text-right font-bold text-gray-300">{c.Qty} <span className="text-[10px] text-gray-600 uppercase font-black">{c.UOM}</span></td>
-                                                    <td className="p-5 text-right text-xs text-gray-400 font-mono">Rs. {parseFloat(c.Unit_Price).toLocaleString()}</td>
+                                                    <td className="p-5 text-right text-gray-300">{c.Qty} {c.UOM}</td>
+                                                    <td className="p-5 text-right font-mono text-gray-500">Rs. {parseFloat(c.Unit_Price).toLocaleString()}</td>
                                                     <td className="p-5 text-right font-black text-emerald-400 font-mono">Rs. {parseFloat(c.Total_Cost).toLocaleString()}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
                                     </table>
                                 </div>
-                            </div>
+                             </div>
                         )}
 
+                        {/* --- STOCKS TAB --- */}
                         {activeTab === 'inventory' && (
-                            <div className="space-y-6">
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                             <div className="space-y-6">
+                                <div className="flex justify-between items-center">
                                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                        <div className="w-1.5 h-6 bg-emerald-500 rounded-full"></div>
-                                        Detailed Stock & Expiry Report
+                                        <div className="w-1.5 h-6 bg-emerald-500 rounded-full"></div> Stock & Expiry Status
                                     </h3>
-                                    <button onClick={() => handleExport(stockData, 'Material_Stock_Report')} className="w-full md:w-auto flex items-center justify-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-emerald-400 hover:bg-emerald-500 hover:text-white transition-all shadow-lg shadow-emerald-500/5">
-                                        <Download size={16} /> Download Stock CSV
-                                    </button>
+                                    <button onClick={() => handleExport(stockData, 'Stock_Report')} className="px-4 py-2 bg-emerald-500/10 text-emerald-400 rounded-xl text-[10px] font-black border border-emerald-500/20">CSV</button>
                                 </div>
                                 <div className="overflow-x-auto rounded-2xl border border-white/5">
                                     <table className="w-full text-left min-w-[800px]">
@@ -226,25 +326,59 @@ const Reports = () => {
                                                 <th className="p-5">Added Date</th>
                                                 <th className="p-5">Material</th>
                                                 <th className="p-5">Expiry Date</th>
-                                                <th className="p-5">Location</th>
                                                 <th className="p-5 text-right">Qty</th>
-                                                <th className="p-5 text-right text-blue-400">Cost</th>
+                                                <th className="p-5 text-right text-blue-400">Total Value</th>
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-white/5 bg-black/20">
+                                        <tbody className="divide-y divide-white/5 bg-black/20 text-xs text-gray-300">
                                             {stockData.map((s, i) => (
-                                                <tr key={i} className="hover:bg-white/[0.03] transition-colors group">
-                                                    <td className="p-5 font-mono text-xs text-gray-500">{s.Batch_No}</td>
-                                                    <td className="p-5 text-xs text-gray-400">{new Date(s.Added_Date).toLocaleDateString()}</td>
-                                                    <td className="p-5 font-bold text-gray-200">{s.Material_Name}</td>
-                                                    <td className="p-5 text-xs font-bold text-orange-400/80">{s.Expire_Date ? new Date(s.Expire_Date).toLocaleDateString() : 'N/A'}</td>
+                                                <tr key={i} className="hover:bg-white/[0.03]">
+                                                    <td className="p-5 font-mono text-gray-500">{s.Batch_No}</td>
+                                                    <td className="p-5 text-gray-500">{new Date(s.Added_Date).toLocaleDateString()}</td>
+                                                    <td className="p-5 font-bold">{s.Material_Name}</td>
+                                                    <td className="p-5 text-orange-400/80 font-bold">{s.Expire_Date || 'N/A'}</td>
+                                                    <td className="p-5 text-right font-bold">{s.Qty} {s.UOM}</td>
+                                                    <td className="p-5 text-right font-black text-blue-400">Rs. {parseFloat(s.Total_Cost).toLocaleString()}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                             </div>
+                        )}
+
+                        {/* --- DISTRIBUTION TAB --- */}
+                        {activeTab === 'dist' && (
+                            <div className="space-y-6">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                        <div className="w-1.5 h-6 bg-indigo-500 rounded-full"></div> Distribution Report
+                                    </h3>
+                                    <button onClick={() => handleExport(packingData, 'Distribution_Report')} className="px-4 py-2 bg-indigo-500/10 text-indigo-400 rounded-xl text-[10px] font-black border border-indigo-500/20">CSV</button>
+                                </div>
+                                <div className="overflow-x-auto rounded-2xl border border-white/5">
+                                    <table className="w-full text-left min-w-[900px]">
+                                        <thead className="bg-white/5 text-[10px] uppercase font-black text-gray-500 tracking-widest">
+                                            <tr>
+                                                <th className="p-5">Date</th>
+                                                <th className="p-5">Product</th>
+                                                <th className="p-5">Batch Ref</th>
+                                                <th className="p-5 text-right">Qty</th>
+                                                <th className="p-5">Customer</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-white/5 bg-black/20 text-xs">
+                                            {packingData.map((f, i) => (
+                                                <tr key={i} className="hover:bg-white/[0.03]">
+                                                    <td className="p-5 text-gray-400">{new Date(f.Date).toLocaleDateString()}</td>
+                                                    <td className="p-5 font-bold text-gray-200">{f.Product}</td>
+                                                    <td className="p-5 font-mono text-gray-500">{f.Batch_Ref}</td>
+                                                    <td className="p-5 text-right font-black text-indigo-400">{f.Qty}</td>
                                                     <td className="p-5">
-                                                        <span className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-tighter ${s.Location === 'Raw' ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-orange-500/10 text-orange-400 border border-orange-500/20'}`}>
-                                                            {s.Location}
+                                                        <span className="bg-emerald-500/10 text-emerald-400 px-3 py-1 rounded-full text-[10px] border border-emerald-500/10">
+                                                            {f.Customer_Name || 'In Stock'}
                                                         </span>
                                                     </td>
-                                                    <td className="p-5 text-right font-bold text-gray-300">{s.Qty} <span className="text-[10px] text-gray-600 uppercase font-black">{s.UOM}</span></td>
-                                                    <td className="p-5 text-right font-black text-blue-400 font-mono">Rs. {parseFloat(s.Total_Cost).toLocaleString()}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -253,55 +387,6 @@ const Reports = () => {
                             </div>
                         )}
 
-                        {activeTab === 'flow' && (
-                            <div className="space-y-6">
-                                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                                        <div className="w-1.5 h-6 bg-indigo-500 rounded-full"></div>
-                                        Packing & Customer Distribution
-                                    </h3>
-                                    <button onClick={() => handleExport(packingData, 'Packing_Distribution_Report')} className="w-full md:w-auto flex items-center justify-center gap-2 bg-indigo-500/10 border border-indigo-500/20 px-5 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-indigo-400 hover:bg-indigo-500 hover:text-white transition-all shadow-lg shadow-indigo-500/5">
-                                        <Download size={16} /> Download Packing CSV
-                                    </button>
-                                </div>
-                                <div className="overflow-x-auto rounded-2xl border border-white/5">
-                                    <table className="w-full text-left min-w-[900px]">
-                                        <thead className="bg-white/5">
-                                            <tr className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
-                                                <th className="p-5">Packing Date</th>
-                                                <th className="p-5">Product Name</th>
-                                                <th className="p-5">Batch Ref</th>
-                                                <th className="p-5">Pack Size</th>
-                                                <th className="p-5 text-right">Quantity</th>
-                                                <th className="p-5">Target Customer</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-white/5 bg-black/20">
-                                            {packingData.map((f, i) => (
-                                                <tr key={i} className="hover:bg-white/[0.03] transition-colors group">
-                                                    <td className="p-5 text-xs text-gray-400">{new Date(f.Date).toLocaleDateString()}</td>
-                                                    <td className="p-5 font-bold text-gray-200">{f.Product}</td>
-                                                    <td className="p-5 font-mono text-[10px] text-gray-500">{f.Batch_Ref}</td>
-                                                    <td className="p-5 text-xs text-gray-400">{f.Pack_Size}</td>
-                                                    <td className="p-5 text-right font-black text-indigo-400">{f.Qty}</td>
-                                                    <td className="p-5">
-                                                        <div className="flex items-center gap-2 bg-emerald-500/5 border border-emerald-500/10 px-3 py-1 rounded-full w-fit">
-                                                            <User size={12} className="text-emerald-500/50" />
-                                                            <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-tight">
-                                                                {f.Customer_Name || 'General Stock'}
-                                                            </span>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {!packingData.length && (
-                                                <tr><td colSpan="6" className="p-20 text-center text-gray-600 font-bold uppercase tracking-widest text-[10px] italic">No packing records found for this period.</td></tr>
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        )}
                     </div>
                 )}
             </div>

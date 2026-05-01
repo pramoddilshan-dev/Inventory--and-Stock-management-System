@@ -10,8 +10,6 @@ use Exception;
 
 class ReportController extends Controller
 {
-    // getCostAnalytics සහ getStockReports වෙනස් කර නැත (Break වීම වැලැක්වීමට)
-
     public function getCostAnalytics(Request $request)
     {
         try {
@@ -110,9 +108,6 @@ class ReportController extends Controller
         }
     }
 
-    /**
-     * Updated Packing & Distribution Flow Report
-     */
     public function getTraceabilityReport(Request $request)
     {
         try {
@@ -135,6 +130,35 @@ class ReportController extends Controller
                 ->get();
 
             return response()->json($packingFlow);
+        } catch (Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * NEW: Material Flow Report (In/Out Analytics)
+     */
+    public function getMaterialFlowReport(Request $request)
+    {
+        try {
+            $start = $request->filled('start_date') ? Carbon::parse($request->query('start_date'))->startOfDay() : Carbon::now()->startOfMonth();
+            $end = $request->filled('end_date') ? Carbon::parse($request->query('end_date'))->endOfDay() : Carbon::now()->endOfMonth();
+
+            $flow = DB::table('stock_history')
+                ->join('raw_materials', 'stock_history.raw_material_id', '=', 'raw_materials.id')
+                ->select(
+                    'stock_history.created_at as Date',
+                    'raw_materials.item_name as Material',
+                    'stock_history.type as Transaction_Type',
+                    'stock_history.quantity as Qty',
+                    'stock_history.reference_code as Reference',
+                    'stock_history.remarks as Note'
+                )
+                ->whereBetween('stock_history.created_at', [$start, $end])
+                ->orderBy('stock_history.created_at', 'desc')
+                ->get();
+
+            return response()->json($flow);
         } catch (Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }

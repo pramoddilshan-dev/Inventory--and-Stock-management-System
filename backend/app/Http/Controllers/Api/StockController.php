@@ -99,4 +99,20 @@ class StockController extends Controller
 
         return response()->json($stocks);
     }
+
+    public function getAvailableBatches()
+    {
+        try {
+            $stocks = Stock::with(['rawMaterial' => function($query) {
+                    $query->select('id', 'item_name', 'item_code');
+                }])
+                ->where('quantity', '>', 0)
+                ->select('id', 'batch_number', 'raw_material_id', 'quantity')
+                ->get();
+            
+            return response()->json($stocks, 200);
+        } catch (\Exception $e) {
+            return response()->json(['message' => 'Error loading batches'], 500);
+        }
+    }
 }

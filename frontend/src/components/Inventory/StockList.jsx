@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import axios from '../../api/axios';
-import { Database, Search, AlertCircle, TrendingUp, Filter, Package, ShieldAlert, DollarSign, Hash, ChevronDown, ChevronUp } from 'lucide-react';
+import { Database, Search, AlertCircle, TrendingUp, Filter, Package, ShieldAlert, DollarSign, Hash, ChevronDown, ChevronUp, Layers } from 'lucide-react';
 
 const StockList = () => {
     const [stocks, setStocks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
-    // Modified: Initialized to 'Raw' since we only want to show raw stock now
-    const [locationFilter, setLocationFilter] = useState('Raw');
+    // Updated: Default filter ekata 'All' damma, eth user ta 'Raw' hari 'Intermediate' select karanna puluwan widiyata danna puluwan.
+    const [locationFilter, setLocationFilter] = useState('All'); 
     const [expandedId, setExpandedId] = useState(null);
 
     useEffect(() => {
@@ -33,10 +33,11 @@ const StockList = () => {
         const matchesSearch = s.raw_material.item_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                             s.batch_number.toLowerCase().includes(searchTerm.toLowerCase());
         
-        // Professional Filter: Only show 'Raw' store items as per client's new requirement
-        const isRawLocation = s.location === 'Raw' || s.location === 'raw';
+        // Logic Update: Raw saha Intermediate dekama check karanawa
+        const loc = s.location ? s.location.toLowerCase() : '';
+        const isAllowedLocation = loc === 'raw' || loc === 'intermediate';
         
-        return matchesSearch && isRawLocation;
+        return matchesSearch && isAllowedLocation;
     });
 
     const getExpiryStatus = (date) => {
@@ -60,14 +61,14 @@ const StockList = () => {
                 <div className="bg-white/5 border border-white/10 p-5 rounded-2xl flex items-center gap-4 shadow-lg backdrop-blur-md">
                     <div className="p-3 bg-blue-500/20 rounded-xl text-blue-400"><Package size={24} /></div>
                     <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Total Raw Batches</p>
+                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Total Batches</p>
                         <h4 className="text-xl font-bold text-gray-100">{filteredStocks.length}</h4>
                     </div>
                 </div>
                 <div className="bg-white/5 border border-white/10 p-5 rounded-2xl flex items-center gap-4 shadow-lg backdrop-blur-md">
                     <div className="p-3 bg-green-500/20 rounded-xl text-green-400"><DollarSign size={24} /></div>
                     <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Raw Inventory Value</p>
+                        <p className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Inventory Value</p>
                         <h4 className="text-xl font-bold text-gray-100">Rs. {totalValue.toLocaleString(undefined, {minimumFractionDigits: 2})}</h4>
                     </div>
                 </div>
@@ -83,10 +84,10 @@ const StockList = () => {
             {/* Header & Advanced Filtering */}
             <div className="bg-white/5 p-6 rounded-3xl border border-white/10 flex flex-col lg:flex-row justify-between items-center gap-4 shadow-xl">
                 <div className="flex items-center gap-3 text-purple-400 self-start lg:self-center">
-                    <div className="p-2 bg-purple-500/10 rounded-lg"><Database size={24} /></div>
+                    <div className="p-2 bg-purple-500/10 rounded-lg"><Layers size={24} /></div>
                     <div>
-                        <h2 className="text-xl font-bold text-gray-100 tracking-tight">Raw Material Stock</h2>
-                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">In-Store Inventory Only</p>
+                        <h2 className="text-xl font-bold text-gray-100 tracking-tight">Main Inventory Stock</h2>
+                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">Raw & Intermediate Levels</p>
                     </div>
                 </div>
                 
@@ -95,36 +96,24 @@ const StockList = () => {
                         <Search className="absolute left-3 top-2.5 text-gray-500" size={16} />
                         <input 
                             type="text" 
-                            placeholder="Search raw materials..." 
+                            placeholder="Search materials or batches..." 
                             className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-4 text-sm focus:border-purple-500 outline-none transition-all text-white placeholder:text-gray-600"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                         />
                     </div>
-                    {/* Location Filter Hidden as it's now Raw only */}
-                    {/* <div className="relative w-full sm:w-auto">
-                        <Filter className="absolute left-3 top-2.5 text-gray-500" size={16} />
-                        <select 
-                            className="w-full bg-black/40 border border-white/10 rounded-xl py-2.5 pl-10 pr-10 text-sm focus:border-purple-500 outline-none appearance-none text-white cursor-pointer min-w-[180px]"
-                            value={locationFilter}
-                            onChange={(e) => setLocationFilter(e.target.value)}
-                        >
-                            <option value="Raw">Raw Store</option>
-                        </select>
-                    </div> */}
                 </div>
             </div>
 
             {/* Table Section */}
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-3xl overflow-hidden shadow-2xl">
-                {/* Desktop Table View */}
                 <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead className="bg-white/10 text-gray-400 text-[10px] uppercase tracking-[0.15em]">
                             <tr>
                                 <th className="p-5 font-bold">Material Description</th>
                                 <th className="p-5 font-bold">Batch Reference</th>
-                                {/* <th className="p-5 font-bold text-center">Location</th> */}
+                                <th className="p-5 font-bold text-center">Type/Location</th>
                                 <th className="p-5 font-bold text-right">Unit Value</th>
                                 <th className="p-5 font-bold text-right">Stock Level</th>
                             </tr>
@@ -133,7 +122,7 @@ const StockList = () => {
                             {loading ? (
                                 <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">Loading inventory data...</td></tr>
                             ) : filteredStocks.length === 0 ? (
-                                <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">No matching raw stock records found.</td></tr>
+                                <tr><td colSpan="5" className="p-20 text-center text-gray-500 font-medium">No matching stock records found.</td></tr>
                             ) : (
                                 filteredStocks.map(stock => {
                                     const expiry = getExpiryStatus(stock.expiry_date);
@@ -163,11 +152,15 @@ const StockList = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            {/* <td className="p-5 text-center">
-                                                <span className="text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shadow-sm">
+                                            <td className="p-5 text-center">
+                                                <span className={`text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-lg border shadow-sm ${
+                                                    stock.location?.toLowerCase() === 'raw' 
+                                                    ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' 
+                                                    : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                                }`}>
                                                     {stock.location}
                                                 </span>
-                                            </td> */}
+                                            </td>
                                             <td className="p-5 text-right">
                                                 <div className="text-green-400 font-mono font-medium">
                                                     Rs. {parseFloat(stock.unit_cost || 0).toLocaleString(undefined, {minimumFractionDigits: 2})}
@@ -208,7 +201,10 @@ const StockList = () => {
                                     >
                                         <div className="flex-1">
                                             <h3 className="font-bold text-gray-200">{stock.raw_material.item_name}</h3>
-                                            <p className="text-[10px] text-gray-500 font-mono">{stock.raw_material.item_code}</p>
+                                            <div className="flex items-center gap-2">
+                                                <p className="text-[10px] text-gray-500 font-mono">{stock.raw_material.item_code}</p>
+                                                <span className="text-[8px] px-1 rounded bg-white/5 text-gray-400 uppercase">{stock.location}</span>
+                                            </div>
                                         </div>
                                         <div className="flex items-center gap-3">
                                             <div className="text-right">
@@ -230,12 +226,12 @@ const StockList = () => {
                                                         <Hash size={12} /> {stock.batch_number}
                                                     </div>
                                                 </div>
-                                                {/* <div>
-                                                    <p className="text-[9px] text-gray-500 uppercase font-bold tracking-widest mb-1">Location</p>
-                                                    <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 uppercase">
+                                                <div>
+                                                    <p className="text-[9px] text-gray-500 uppercase font-bold tracking-widest mb-1">Type/Location</p>
+                                                    <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 uppercase">
                                                         {stock.location}
                                                     </span>
-                                                </div> */}
+                                                </div>
                                                 <div>
                                                     <p className="text-[9px] text-gray-500 uppercase font-bold tracking-widest mb-1">Unit Cost</p>
                                                     <p className="text-green-400 font-mono text-xs font-bold">Rs. {parseFloat(stock.unit_cost).toFixed(2)}</p>

@@ -61,19 +61,29 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/stocks/location/{location}', [StockController::class, 'getByLocation']);
 
     // Blending & Production (Commented as per request)
-    // Route::apiResource('blending', BlendingController::class);
-    // Route::apiResource('kitchen-issue', KitchenController::class);
+    Route::apiResource('blending', BlendingController::class);
+    Route::get('/blending-records', [BlendingController::class, 'index']);
+    Route::get('/blending-records/location/{location}', [BlendingController::class, 'getByLocation']);
+    Route::get('/blending-records/batch/{batch}', [BlendingController::class, 'getByBatch']);
+    Route::get('/blending-records/date/{date}', [BlendingController::class, 'getByDate']);
+    Route::get('/blending-records/operator/{operator}', [BlendingController::class, 'getByOperator']);
+    Route::get('/blending-records/material/{material}', [BlendingController::class, 'getByMaterial']);
+    Route::apiResource('kitchen-issue', KitchenController::class);
+    Route::get('/kitchen-issues', [KitchenController::class, 'index']);
+    Route::get('/kitchen-issues/date/{date}', [KitchenController::class, 'getByDate']);
+    Route::get('/kitchen-issues/operator/{operator}', [KitchenController::class, 'getByOperator']);
+    Route::get('/kitchen-issues/issue/{issue}', [KitchenController::class, 'getByIssue']);
     Route::apiResource('packing', PackingController::class);
     
     // Additional Production Routes
-    // Route::get('/kitchen-issues', [KitchenController::class, 'index']);
+    Route::get('/kitchen-issues', [KitchenController::class, 'index']);
     Route::get('/packing-records', [PackingController::class, 'index']);
 
     // Reports Section
     Route::prefix('reports')->group(function () {
         Route::get('/costs', [ReportController::class, 'getCostAnalytics']);
         Route::get('/stocks', [ReportController::class, 'getStockReports']);
-        // Route::get('/kitchen-summary', [ReportController::class, 'getKitchenSummary']);
+        Route::get('/kitchen-summary', [ReportController::class, 'getKitchenSummary']);
         Route::get('/batch-flow/{batch}', [ReportController::class, 'getBatchFlow']);
         Route::get('/supplier-costs', [ReportController::class, 'getSupplierCosts']);
         Route::get('/weekly-costs', [ReportController::class, 'getWeeklyCosts']);

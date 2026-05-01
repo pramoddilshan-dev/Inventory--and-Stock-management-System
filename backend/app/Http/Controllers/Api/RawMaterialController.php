@@ -16,7 +16,7 @@ class RawMaterialController extends Controller
     {
         $validated = $request->validate([
             'item_name' => 'required|string|max:255',
-            'category' => 'required|in:Dal,Chili,Gas,Firewood,Oil,Other',
+            'category' => 'required|in:Raw Spices, Oils & Liquids, Packing Materials, Additives & Preservatives, Finished Goods, Others',
             'unit_of_measure' => 'required|in:g,kg,L,ml',
             'shelf_life' => 'nullable|string',
             'brand_id' => 'nullable|exists:brands,id',
@@ -41,7 +41,7 @@ class RawMaterialController extends Controller
 
         $validated = $request->validate([
             'item_name' => 'required|string|max:255',
-            'category' => 'required|in:Dal,Chili,Gas,Firewood,Oil,Other',
+            'category' => 'required|in:Raw Spices, Oils & Liquids, Packing Materials, Additives & Preservatives, Finished Goods, Others',
             'unit_of_measure' => 'required|in:g,kg,L,ml',
             'shelf_life' => 'nullable|string',
             'brand_id' => 'nullable|exists:brands,id',

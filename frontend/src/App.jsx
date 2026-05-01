@@ -61,8 +61,8 @@ function AppContent() {
                 
                 <Route path="brands" element={<BrandForm />} /> 
                 <Route path="suppliers" element={<SupplierForm />} />
-                
-                {/* Temporary Mapping Customers to SupplierForm to avoid crash until CustomerForm is created */}
+
+
                 <Route path="customers" element={<CustomerForm />} />
                 
                 <Route path="materials" element={<MaterialForm />} />
@@ -70,7 +70,6 @@ function AppContent() {
                 <Route path="brn" element={<BrnForm />} />
                 <Route path="stock/raw" element={<StockList />} />
                 
-                {/* Intermediate and Kitchen Routes hidden from UI but routes preserved */}
                 <Route path="stock/intermediate" element={<BlendingForm />} />
                 <Route path="kitchen" element={<KitchenIssueForm />} />
                 

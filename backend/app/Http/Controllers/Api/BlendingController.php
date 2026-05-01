@@ -27,12 +27,8 @@ class BlendingController extends Controller
             'output_weight' => 'required|numeric|min:0.01',
         ]);
 
+        // Removed the hardcoded 'Dal' and 'Chili' restriction to allow all raw materials
         $material = RawMaterial::findOrFail($validated['raw_material_id']);
-        $allowedItems = ['Dal', 'Chili'];
-        
-        if (!in_array($material->item_name, $allowedItems)) {
-            return response()->json(['message' => "Only " . implode(' and ', $allowedItems) . " are selectable."], 403);
-        }
 
         return DB::transaction(function () use ($validated) {
             $rawStock = Stock::where('raw_material_id', $validated['raw_material_id'])
@@ -93,6 +89,10 @@ class BlendingController extends Controller
                 ->where('location', 'Raw')->lockForUpdate()->first();
 
             if (!$newRawStock || $newRawStock->quantity < $validated['input_weight']) {
+                // If weight check fails, rollback the increment before returning
+                if ($oldRawStock) {
+                    $oldRawStock->decrement('quantity', $record->input_weight);
+                }
                 return response()->json(['message' => "Update failed: Insufficient stock for new weight."], 422);
             }
 

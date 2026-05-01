@@ -182,7 +182,7 @@ const MaterialForm = () => {
                                 required
                             >
                                 <option value="" className="bg-[#1a1c2e]">Select Category</option>
-                                {['Dal', 'Chili', 'Gas', 'Firewood', 'Oil', 'Other'].map(cat => (
+                                {['Raw Spices', 'Oils & Liquids', 'Packing Materials', 'Additives & Preservatives', 'Finished Goods', 'Others'].map(cat => (
                                     <option key={cat} value={cat} className="bg-[#1a1c2e]">{cat}</option>
                                 ))}
                             </select>
