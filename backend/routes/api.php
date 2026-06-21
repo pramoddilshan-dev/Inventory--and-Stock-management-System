@@ -16,12 +16,17 @@ use App\Http\Controllers\Api\PackingController;
 use App\Http\Controllers\Api\BrandController;
 use App\Http\Controllers\Api\ReportController; 
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\API\FinalProductionController;
+use App\Http\Controllers\Api\DistributionController;
 
 /*
 |--------------------------------------------------------------------------
 | Public Routes
 |--------------------------------------------------------------------------
 */
+Route::post('/reset-password-direct', [UserController::class, 'resetPasswordDirect']);
+
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
 
@@ -36,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', function (Request $request) {
         return $request->user();
     });
+    //
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Dashboard
@@ -57,10 +63,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // Inventory & BRN
     Route::apiResource('brn', BrnController::class);
     Route::apiResource('stock', StockController::class);
-    Route::get('/stocks', [StockController::class, 'index']); // For compatibility
+    // Compatibility routes
+    Route::get('/stocks', [StockController::class, 'index']); 
     Route::get('/stocks/location/{location}', [StockController::class, 'getByLocation']);
 
-    // Blending & Production (Commented as per request)
+    // Blending & Production
     Route::apiResource('blending', BlendingController::class);
     Route::get('/blending-records', [BlendingController::class, 'index']);
     Route::get('/blending-records/location/{location}', [BlendingController::class, 'getByLocation']);
@@ -68,30 +75,73 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/blending-records/date/{date}', [BlendingController::class, 'getByDate']);
     Route::get('/blending-records/operator/{operator}', [BlendingController::class, 'getByOperator']);
     Route::get('/blending-records/material/{material}', [BlendingController::class, 'getByMaterial']);
+    
     Route::apiResource('kitchen-issue', KitchenController::class);
     Route::get('/kitchen-issues', [KitchenController::class, 'index']);
     Route::get('/kitchen-issues/date/{date}', [KitchenController::class, 'getByDate']);
     Route::get('/kitchen-issues/operator/{operator}', [KitchenController::class, 'getByOperator']);
     Route::get('/kitchen-issues/issue/{issue}', [KitchenController::class, 'getByIssue']);
+
+    // Standard CRUD for Packing
     Route::apiResource('packing', PackingController::class);
-    
-    // Additional Production Routes
-    Route::get('/kitchen-issues', [KitchenController::class, 'index']);
     Route::get('/packing-records', [PackingController::class, 'index']);
 
-    // Reports Section
+    // Reports Section - FIXING 404 BY ORDERING & NAMING
     Route::prefix('reports')->group(function () {
         Route::get('/costs', [ReportController::class, 'getCostAnalytics']);
         Route::get('/stocks', [ReportController::class, 'getStockReports']);
-        Route::get('/kitchen-summary', [ReportController::class, 'getKitchenSummary']);
-        Route::get('/batch-flow/{batch}', [ReportController::class, 'getBatchFlow']);
-        Route::get('/supplier-costs', [ReportController::class, 'getSupplierCosts']);
-        Route::get('/weekly-costs', [ReportController::class, 'getWeeklyCosts']);
         Route::get('/traceability', [ReportController::class, 'getTraceabilityReport']);
+        
+        // Use 'packing-report' to avoid conflict with 'apiResource('packing')'
+        Route::get('/packing-report', [ReportController::class, 'getPackingReports']);
     });
 
-    // Customer Routes
+    // Customer Routes (Cleanup duplicate logic)
+    // apiResource and destroy are already defined above, keeping this group for safety as per original
     Route::apiResource('customers', CustomerController::class);
     Route::delete('/customers/{id}', [CustomerController::class, 'destroy']);
+
+    // User Management
+    Route::apiResource('users', UserController::class);
+    Route::put('/users/{id}/status', [UserController::class, 'updateStatus']);
+
+    // Final Production Custom Module Routes
+    Route::prefix('final-production')->group(function () {
+        // Items Routes
+        Route::get('/items', [FinalProductionController::class, 'getItems']);
+        Route::post('/items', [FinalProductionController::class, 'storeItem']);
+        Route::put('/items/{id}', [FinalProductionController::class, 'updateItem']);
+        Route::delete('/items/{id}', [FinalProductionController::class, 'deleteItem']);
+
+        // Handlers (Staff)
+        Route::get('/handlers', [FinalProductionController::class, 'getHandlers']);
+        Route::post('/handlers', [FinalProductionController::class, 'storeHandler']);
+        Route::put('/handlers/{id}', [FinalProductionController::class, 'updateHandler']); // Added for Edit
+        Route::patch('/handlers/{id}/status', [FinalProductionController::class, 'toggleStatus']); // Added for Status Toggle
+        Route::delete('/handlers/{id}', [FinalProductionController::class, 'deleteHandler']);
+
+        // Production Intakes
+        Route::get('/intake-logs', [FinalProductionController::class, 'getIntakeLogs']);
+        Route::post('/intake-store', [FinalProductionController::class, 'storeIntake']);
+        Route::put('/intake/{id}', [FinalProductionController::class, 'updateIntake']);
+        Route::delete('/intake/{id}', [FinalProductionController::class, 'deleteIntake']);
+    });
+
+    // ==========================================================================
+    // Distribution & Mobile Stock Tracking Routes
+    // ==========================================================================
+    Route::prefix('distribution')->group(function () {
+        // Master Setup Configurations
+        Route::get('/vehicles', [DistributionController::class, 'getVehicles']);
+        Route::post('/vehicles', [DistributionController::class, 'storeVehicle']);
+        Route::get('/sales-reps', [DistributionController::class, 'getSalesReps']);
+        Route::post('/sales-reps', [DistributionController::class, 'storeSalesRep']);
+
+        // Operations Handlers
+        Route::get('/pending-trips', [DistributionController::class, 'getPendingDispatches']);
+        Route::post('/load-stock', [DistributionController::class, 'loadStock']); // Morning Dispatch
+        Route::post('/reconcile/{id}', [DistributionController::class, 'reconcileDispatch']); // Evening Reconciliation
+    });
+
 
 });

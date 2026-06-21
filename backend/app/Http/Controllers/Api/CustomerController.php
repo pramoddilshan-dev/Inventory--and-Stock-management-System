@@ -8,9 +8,20 @@ use Illuminate\Http\Request;
 
 class CustomerController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        return response()->json(Customer::orderBy('name')->get());
+        $query = Customer::query();
+
+        if ($request->has('search') && $request->search != '') {
+            $searchTerm = $request->search;
+            $query->where(function($q) use ($searchTerm) {
+                $q->where('name', 'like', '%' . $searchTerm . '%')
+                  ->orWhere('phone', 'like', '%' . $searchTerm . '%')
+                  ->orWhere('customer_code', 'like', '%' . $searchTerm . '%');
+            });
+        }
+
+        return response()->json($query->orderBy('name')->get());
     }
 
     public function store(Request $request)

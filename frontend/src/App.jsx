@@ -10,7 +10,7 @@ import { Toaster } from 'react-hot-toast';
 import Dashboard from './pages/Dashboard';
 import Reports from './pages/Reports';
 import Login from './pages/Login';
-import Register from './pages/Register';
+// import Register from './pages/Register';
 
 // Import components
 import BrandForm from './components/Masters/BrandForm';
@@ -22,6 +22,11 @@ import BlendingForm from './components/Inventory/BlendingForm';
 import KitchenIssueForm from './components/Inventory/KitchenIssueForm';
 import PackingForm from './components/Production/PackingForm';
 import CustomerForm from './components/Customers/CustomerForm';
+import UserManagement from './pages/UserManagement';
+// --- ADDED NEW FINAL PRODUCTION COMPONENT IMPORT ---
+import FinalProduction from './components/Production/FinalProduction';
+// --- ADDED NEW DISTRIBUTION COMPONENT IMPORT ---
+import Distribution from './components/Production/Distribution';
 
 const ProtectedRoute = ({ children }) => {
     const { user, loading } = useAuth();
@@ -46,7 +51,7 @@ function AppContent() {
         <Routes>
             {/* Public Authentication Routes */}
             <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            {/* <Route path="/register" element={<Register />} /> */}
 
             {/* Authenticated Admin Routes */}
             <Route 
@@ -74,7 +79,11 @@ function AppContent() {
                 <Route path="kitchen" element={<KitchenIssueForm />} />
                 
                 <Route path="packing" element={<PackingForm />} />
+                <Route path="production/final" element={<FinalProduction />} />
+                <Route path="distribution" element={<Distribution />} />
                 <Route path="reports" element={<Reports />} />
+
+                <Route path="users" element={<UserManagement />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

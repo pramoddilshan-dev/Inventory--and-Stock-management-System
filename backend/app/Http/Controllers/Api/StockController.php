@@ -92,9 +92,12 @@ class StockController extends Controller
      */
     public function getByLocation($location)
     {
-        $stocks = Stock::with('rawMaterial')
-            ->atLocation($location)
-            ->inStock()
+        // Fixed: Replaced undefined scopes with standard where clauses
+        $stocks = Stock::with(['rawMaterial' => function($query) {
+                $query->select('id', 'item_name', 'item_code', 'unit_of_measure');
+            }])
+            ->where('location', $location)
+            ->where('quantity', '>', 0)
             ->get();
 
         return response()->json($stocks);
