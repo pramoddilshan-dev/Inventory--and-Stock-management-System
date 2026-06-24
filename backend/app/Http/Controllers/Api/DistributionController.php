@@ -12,6 +12,7 @@ use App\Models\SalesRep;
 use App\Models\VehicleStock;
 use App\Models\DailyDispatch;
 use App\Models\DailyDispatchItem;
+use App\Models\DamagedInventoryStock;
 
 class DistributionController extends Controller
 {
@@ -21,7 +22,6 @@ class DistributionController extends Controller
     
     public function getVehicles()
     {
-        // Load active mobile stores with their corresponding live rolling stock
         $vehicles = Vehicle::with('liveStocks')->get();
         return response()->json(['success' => true, 'data' => $vehicles]);
     }
@@ -54,6 +54,51 @@ class DistributionController extends Controller
         return response()->json(['success' => true, 'message' => 'Sales representative registered.', 'data' => $rep]);
     }
 
+    public function getMainStockItems()
+    {
+        try {
+            $formatted = DB::table('main_inventory_stocks')
+                ->join('final_items', 'main_inventory_stocks.final_item_id', '=', 'final_items.id')
+                ->select(
+                    'final_items.id as id',
+                    'final_items.item_name',
+                    'final_items.item_code',
+                    'final_items.uom',
+                    'main_inventory_stocks.available_qty'
+                )
+                ->get();
+
+            return response()->json(['success' => true, 'data' => $formatted]);
+        } catch (\Exception $e) {
+            Log::error('Main stock items fetch error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'Failed to fetch main stock items: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * 🌟 NEW (Phase 2): Get vehicle stock level
+     */
+    public function getVehicleStock($vehicleId)
+    {
+        try {
+            $stock = DB::table('vehicle_stocks')
+                ->join('final_items', 'vehicle_stocks.final_item_id', '=', 'final_items.id')
+                ->where('vehicle_stocks.vehicle_id', $vehicleId)
+                ->select(
+                    'final_items.id as final_item_id',
+                    'final_items.item_name',
+                    'final_items.item_code',
+                    'final_items.uom',
+                    'vehicle_stocks.quantity as current_qty'
+                )
+                ->get();
+
+            return response()->json(['success' => true, 'data' => $stock]);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'Failed to fetch vehicle live stock: ' . $e->getMessage()], 500);
+        }
+    }
+
     // ==========================================
     // ☀️ MORNING PROCESS: BULK LOADING LOGIC
     // ==========================================
@@ -69,7 +114,6 @@ class DistributionController extends Controller
             'items.*.new_loaded_qty' => 'required|integer|min:0'
         ]);
 
-        // SAFETY CHECK 1: Ensure vehicle has no un-reconciled outstanding trips pending
         $pendingTrip = DailyDispatch::where('vehicle_id', $request->vehicle_id)
             ->where('status', 'loaded')
             ->exists();
@@ -81,26 +125,22 @@ class DistributionController extends Controller
             ], 422);
         }
 
-        // Generate a cryptographically structured unique Gate Pass identifier
-        $gatePassNo = 'GP-' . strtoupper(Str::random(5)) . '-' . date('Ymd');
+        $gatePassNo = 'GP-' . strtoupper(\Illuminate\Support\Str::random(5)) . '-' . date('Ymd');
 
         DB::beginTransaction();
         try {
-            // Create the Master Trip Record
             $dispatch = DailyDispatch::create([
                 'dispatch_date' => $request->dispatch_date,
                 'gate_pass_no' => $gatePassNo,
                 'vehicle_id' => $request->vehicle_id,
                 'sales_rep_id' => $request->sales_rep_id,
                 'status' => 'loaded',
-                'user_id' => auth()->id() ?? 1 // Fallback helper if auth middleware differs
+                'user_id' => auth()->id() ?? 1
             ]);
 
             foreach ($request->items as $itemInput) {
-                // Skip inputs with zero fresh items unless it has leftovers in rolling inventory
                 $newLoaded = (int)$itemInput['new_loaded_qty'];
 
-                // Pull current leftover stock inside the vehicle (Rolling Stock)
                 $currentVehicleStock = VehicleStock::where('vehicle_id', $request->vehicle_id)
                     ->where('final_item_id', $itemInput['final_item_id'])
                     ->first();
@@ -110,10 +150,29 @@ class DistributionController extends Controller
 
                 if ($totalQty <= 0) continue; 
 
-                // ⚠️ BULLETPROOF AUDITING NOTE: Deduct $newLoaded from your MAIN store stock here if applicable.
-                // Example: MainProductionStockRepository::deduct($itemInput['final_item_id'], $newLoaded);
+                if ($newLoaded > 0) {
+                    $mainStock = \App\Models\MainInventoryStock::where('final_item_id', $itemInput['final_item_id'])->first();
 
-                // Record detailed items log
+                    if (!$mainStock) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => "Item (ID: {$itemInput['final_item_id']}) not found in main stock!"
+                        ], 404);
+                    }
+
+                    if ($mainStock->available_qty < $newLoaded) {
+                        $itemDetails = DB::table('final_items')->where('id', $itemInput['final_item_id'])->first();
+                        $itemName = $itemDetails ? $itemDetails->item_name : "Selected Item";
+
+                        return response()->json([
+                            'success' => false,
+                            'message' => "{$itemName} current stock level is {$mainStock->available_qty} . Main stock quantity is not enough for loading {$newLoaded} units!"
+                        ], 400);
+                    }
+
+                    $mainStock->decrement('available_qty', $newLoaded);
+                }
+
                 DailyDispatchItem::create([
                     'dispatch_id' => $dispatch->id,
                     'final_item_id' => $itemInput['final_item_id'],
@@ -122,7 +181,6 @@ class DistributionController extends Controller
                     'total_qty' => $totalQty
                 ]);
 
-                // Update the dynamic live mobile stock warehouse register
                 VehicleStock::updateOrCreate(
                     ['vehicle_id' => $request->vehicle_id, 'final_item_id' => $itemInput['final_item_id']],
                     ['quantity' => $totalQty]
@@ -135,7 +193,7 @@ class DistributionController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error('Dispatch error occurred: ' . $e->getMessage());
-            return response()->json(['success' => false, 'message' => 'Failed to initialize dispatch routing logs.'], 500);
+            return response()->json(['success' => false, 'message' => 'Failed to initialize dispatch routing logs: ' . $e->getMessage()], 500);
         }
     }
 
@@ -165,40 +223,52 @@ class DistributionController extends Controller
 
                 if (!$childItem) continue;
 
-                // Mathematics Safety Check Verification
-                // Total Loaded = Sales + Damaged + Remaining Leftover
                 $sumCheck = (int)$itemRecon['actual_sales'] + (int)$itemRecon['damaged_qty'] + (int)$itemRecon['remaining_qty'];
                 if ($sumCheck !== $childItem->total_qty) {
                     throw new \Exception("Reconciliation mismatch for item ID: " . $itemRecon['final_item_id'] . ". Computed balances must equate loaded limits.");
                 }
 
-                // Update Trip Analytics Logs
                 $childItem->update([
                     'actual_sales' => $itemRecon['actual_sales'],
                     'damaged_qty' => $itemRecon['damaged_qty'],
                     'remaining_qty' => $itemRecon['remaining_qty']
                 ]);
 
-                // Handle Lorry Live Stock depending on User Selector Action Input Mode
+                // =================================================================
+                // 🌟 NEW (Phase 1): DAMAGED ITEMS LOGIC 
+                // =================================================================
+                $damagedQty = (int)$itemRecon['damaged_qty'];
+                if ($damagedQty > 0) {
+                    $damagedStock = DamagedInventoryStock::firstOrNew(['final_item_id' => $itemRecon['final_item_id']]);
+                    $damagedStock->quantity += $damagedQty;
+                    $damagedStock->save();
+                }
+                // =================================================================
+
                 if ($request->action_type === 'carry_forward') {
-                    // Retain leftovers as rolling active inventory inside the truck for next shift
                     VehicleStock::updateOrCreate(
                         ['vehicle_id' => $dispatch->vehicle_id, 'final_item_id' => $itemRecon['final_item_id']],
                         ['quantity' => $itemRecon['remaining_qty']]
                     );
                 } else {
-                    // Option B: Completely Unload and clean truck back to primary warehouse factory stock
                     VehicleStock::updateOrCreate(
                         ['vehicle_id' => $dispatch->vehicle_id, 'final_item_id' => $itemRecon['final_item_id']],
                         ['quantity' => 0]
                     );
 
-                    // ⚠️ AUDITING NOTE: Return $itemRecon['remaining_qty'] back into your MAIN store inventory database records here.
-                    // Example: MainProductionStockRepository::credit($itemRecon['final_item_id'], $itemRecon['remaining_qty']);
+                    $remainingQty = (int)$itemRecon['remaining_qty'];
+                    if ($remainingQty > 0) {
+                        $mainStock = \App\Models\MainInventoryStock::where('final_item_id', $itemRecon['final_item_id'])->first();
+
+                        if ($mainStock) {
+                            $mainStock->increment('available_qty', $remainingQty);
+                        } else {
+                            throw new \Exception("Item (ID: " . $itemRecon['final_item_id'] . ") not found in main stock!");
+                        }
+                    }
                 }
             }
 
-            // Update Master Status flag tracking parameters
             $dispatch->status = $request->action_type === 'carry_forward' ? 'reconciled' : 'unloaded';
             $dispatch->save();
 
@@ -213,12 +283,63 @@ class DistributionController extends Controller
 
     public function getPendingDispatches()
     {
-        // Fetches active dispatches pending evening reconciliation tracking
         $logs = DailyDispatch::with(['vehicle', 'salesRep', 'items'])
             ->where('status', 'loaded')
             ->orderBy('id', 'DESC')
             ->get();
 
         return response()->json(['success' => true, 'data' => $logs]);
+    }
+
+    // ==========================================
+    // 📈 PHASE 3: HISTORY & REPORTING GENERATION
+    // ==========================================
+
+    /**
+     * Fetch filtered dispatch logs based on an authenticated date range query context.
+     */
+    public function getDispatchHistory(Request $request)
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'required|date'
+        ]);
+
+        try {
+            $history = DailyDispatch::with(['vehicle', 'salesRep', 'items.item'])
+                ->whereBetween('dispatch_date', [$request->start_date, $request->end_date])
+                ->orderBy('dispatch_date', 'DESC')
+                ->get();
+
+            return response()->json(['success' => true, 'data' => $history]);
+        }  catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch tracking history metrics.',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Process compilation matrix and stream computed reports into downloadable PDF.
+     */
+    public function downloadHistoryPdf(Request $request)
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'required|date'
+        ]);
+
+        $history = DailyDispatch::with(['vehicle', 'salesRep', 'items.item'])
+            ->whereBetween('dispatch_date', [$request->start_date, $request->end_date])
+            ->orderBy('dispatch_date', 'ASC')
+            ->get();
+
+        // Render the view template directly using barryvdh/laravel-dompdf facade interface hooks
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.dispatch_history', compact('history', 'request'));
+        
+        // Return structured attachment stream
+        return $pdf->download('Logistics_Report_' . $request->start_date . '_to_' . $request->end_date . '.pdf');
     }
 }

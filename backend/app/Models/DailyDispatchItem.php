@@ -12,5 +12,14 @@ class DailyDispatchItem extends Model
         'new_loaded_qty', 'total_qty', 'actual_sales', 'damaged_qty', 'remaining_qty'
     ];
 
-    public function dispatch(): BelongsTo { return $this->belongsTo(DailyDispatch::class); }
+    public function dispatch(): BelongsTo 
+    { 
+        return $this->belongsTo(DailyDispatch::class); 
+    }
+
+    
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(MainInventoryStock::class, 'final_item_id');
+    }
 }

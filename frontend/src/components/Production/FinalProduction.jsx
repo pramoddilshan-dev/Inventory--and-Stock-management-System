@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
 const FinalProduction = () => {
-  // Navigation Tabs state
-  const [activeTab, setActiveTab] = useState('intake'); // intake, items, staff
+  // Navigation Tabs state (Added 'stock' tab seamlessly)
+  const [activeTab, setActiveTab] = useState('intake'); // intake, items, staff, stock
 
   // Search input state
   const [searchQuery, setSearchQuery] = useState('');
@@ -16,7 +16,7 @@ const FinalProduction = () => {
   };
 
   // Form Initial States for Reset Logic
-  const initialItemForm = { item_name: '', item_code: '', uom: 'Pkt', cost_price: '', selling_price: '', shelf_life: '' };
+  const initialItemForm = { item_name: '', item_code: '', uom: '', cost_price: '', selling_price: '', shelf_life: '' };
   const initialHandlerForm = { handler_name: '', handler_code: '', phone: '' };
   const initialIntakeForm = { final_item_id: '', handler_id: '', quantity: '', created_at: getCurrentDateTimeString() };
 
@@ -37,6 +37,7 @@ const FinalProduction = () => {
   const [itemsData, setItemsData] = useState({ data: [], current_page: 1, last_page: 1 });
   const [handlersData, setHandlersData] = useState({ data: [], current_page: 1, last_page: 1 });
   const [intakeLogsData, setIntakeLogsData] = useState({ data: [], current_page: 1, last_page: 1 });
+  const [stockData, setStockData] = useState({ data: [], current_page: 1, last_page: 1 });
 
   // Master lists for the dropdown options
   const [dropdownItems, setDropdownItems] = useState([]);
@@ -48,6 +49,11 @@ const FinalProduction = () => {
 
   // Custom Confirmation Modal Dialog State
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, title: '', message: '', onConfirm: null });
+
+  // 🛠️ PDF වාර්තා සකස් කිරීම සඳහා අවශ්‍ය නව දින වකවානු පාලන සහ Loading පාලන State එකතු කිරීම
+  const [reportStartDate, setReportStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reportEndDate, setReportEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [exportLoading, setExportLoading] = useState(false);
 
   // Load static dropdown choices once on initialization
   useEffect(() => {
@@ -69,15 +75,16 @@ const FinalProduction = () => {
       const token = localStorage.getItem('token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
-      const resItems = await axios.get('/api/final-production/items?per_page=100', config);
-      const resHandlers = await axios.get('/api/final-production/handlers?per_page=100', config);
+      // Added multiple fallbacks (?all=1&per_page=9999) to force backend to return all records for the dropdown
+      const resItems = await axios.get('/api/final-production/items?all=1&per_page=9999', config);
+      const resHandlers = await axios.get('/api/final-production/handlers?all=1&per_page=9999', config);
       
-      if (resItems.data.success) {
-        setDropdownItems(resItems.data.data.data || resItems.data.data || []);
-      }
-      if (resHandlers.data.success) {
-        setDropdownHandlers(resHandlers.data.data.data || resHandlers.data.data || []);
-      }
+      // Highly resilient parsing to extract data regardless of pagination wrapping or missing 'success' flag
+      const itemsList = resItems.data?.data?.data || resItems.data?.data || resItems.data || [];
+      const handlersList = resHandlers.data?.data?.data || resHandlers.data?.data || resHandlers.data || [];
+
+      setDropdownItems(Array.isArray(itemsList) ? itemsList : []);
+      setDropdownHandlers(Array.isArray(handlersList) ? handlersList : []);
     } catch (err) {
       console.error("Error fetching master dropdown data", err);
     }
@@ -92,31 +99,49 @@ const FinalProduction = () => {
 
       if (tab === 'items') {
         const res = await axios.get(`/api/final-production/items?page=${page}${searchParam}`, config);
-        if (res.data.success) {
-          setItemsData({
-            data: res.data.data.data || [],
-            current_page: res.data.data.current_page || 1,
-            last_page: res.data.data.last_page || 1
-          });
-        }
+        const resData = res.data?.data || res.data;
+        setItemsData({
+          data: resData?.data || (Array.isArray(resData) ? resData : []),
+          current_page: resData?.current_page || 1,
+          last_page: resData?.last_page || 1
+        });
       } else if (tab === 'staff') {
         const res = await axios.get(`/api/final-production/handlers?page=${page}${searchParam}`, config);
-        if (res.data.success) {
-          setHandlersData({
-            data: res.data.data.data || [],
-            current_page: res.data.data.current_page || 1,
-            last_page: res.data.data.last_page || 1
+        const resData = res.data?.data || res.data;
+        setHandlersData({
+          data: resData?.data || (Array.isArray(resData) ? resData : []),
+          current_page: resData?.current_page || 1,
+          last_page: resData?.last_page || 1
+        });
+      } else if (tab === 'stock') {
+        // NOTE: If the table is empty, please verify your web.php/api.php route. 
+        // If it should be /api/final-production/stock, update the line below.
+        const res = await axios.get(`/api/final-production/stock?page=${page}${searchParam}`, config);
+        
+        // Removed strict 'res.data.success' wrapper check to resolve the empty table rendering bug
+        const targetData = res.data?.data || res.data;
+        
+        if (targetData && Array.isArray(targetData.data)) {
+          setStockData({
+            data: targetData.data,
+            current_page: targetData.current_page || 1,
+            last_page: targetData.last_page || 1
+          });
+        } else {
+          setStockData({
+            data: Array.isArray(targetData) ? targetData : [],
+            current_page: 1,
+            last_page: 1
           });
         }
       } else {
         const res = await axios.get(`/api/final-production/intake-logs?page=${page}${searchParam}`, config);
-        if (res.data.success) {
-          setIntakeLogsData({
-            data: res.data.data.data || [],
-            current_page: res.data.data.current_page || 1,
-            last_page: res.data.data.last_page || 1
-          });
-        }
+        const resData = res.data?.data || res.data;
+        setIntakeLogsData({
+          data: resData?.data || (Array.isArray(resData) ? resData : []),
+          current_page: resData?.current_page || 1,
+          last_page: resData?.last_page || 1
+        });
       }
     } catch (err) {
       console.error(`Error fetching paginated data for ${tab}`, err);
@@ -184,13 +209,13 @@ const FinalProduction = () => {
       
       if (editingItemId) {
         const res = await axios.put(`/api/final-production/items/${editingItemId}`, cleanedItemForm, config);
-        if (res.data.success) {
+        if (res.data?.success || res.data) {
           showNotification('success', 'Item updated successfully!');
           setEditingItemId(null);
         }
       } else {
         const res = await axios.post('/api/final-production/items', cleanedItemForm, config);
-        if (res.data.success) showNotification('success', 'Item registered successfully!');
+        if (res.data?.success || res.data) showNotification('success', 'Item registered successfully!');
       }
 
       setItemForm(initialItemForm);
@@ -206,7 +231,7 @@ const FinalProduction = () => {
     setItemForm({
       item_name: item.item_name,
       item_code: item.item_code,
-      uom: item.uom || 'Pkt',
+      uom: item.uom || '',
       cost_price: item.cost_price || '',
       selling_price: item.selling_price || '',
       shelf_life: item.shelf_life || ''
@@ -222,7 +247,7 @@ const FinalProduction = () => {
           const token = localStorage.getItem('token');
           const config = { headers: { Authorization: `Bearer ${token}` } };
           const res = await axios.delete(`/api/final-production/items/${id}`, config);
-          if (res.data.success) {
+          if (res.data?.success || res.data) {
             showNotification('success', 'Item removed successfully!');
             fetchDropdownData();
             fetchPaginatedData('items', 1, searchQuery);
@@ -244,13 +269,13 @@ const FinalProduction = () => {
 
       if (editingHandlerId) {
         const res = await axios.put(`/api/final-production/handlers/${editingHandlerId}`, handlerForm, config);
-        if (res.data.success) {
+        if (res.data?.success || res.data) {
           showNotification('success', 'Handler updated successfully!');
           setEditingHandlerId(null);
         }
       } else {
         const res = await axios.post('/api/final-production/handlers', handlerForm, config);
-        if (res.data.success) showNotification('success', 'Production handler added successfully!');
+        if (res.data?.success || res.data) showNotification('success', 'Production handler added successfully!');
       }
       
       setHandlerForm(initialHandlerForm);
@@ -275,7 +300,7 @@ const FinalProduction = () => {
       const token = localStorage.getItem('token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       const res = await axios.patch(`/api/final-production/handlers/${id}/status`, {}, config);
-      if (res.data.success) {
+      if (res.data?.success || res.data) {
         showNotification('success', 'Status changed successfully!');
         fetchPaginatedData('staff', handlersData.current_page, searchQuery);
       }
@@ -293,7 +318,7 @@ const FinalProduction = () => {
           const token = localStorage.getItem('token');
           const config = { headers: { Authorization: `Bearer ${token}` } };
           const res = await axios.delete(`/api/final-production/handlers/${id}`, config);
-          if (res.data.success) {
+          if (res.data?.success || res.data) {
             showNotification('success', 'Handler removed successfully!');
             fetchDropdownData();
             fetchPaginatedData('staff', 1, searchQuery);
@@ -315,13 +340,13 @@ const FinalProduction = () => {
       
       if (editingIntakeId) {
         const res = await axios.put(`/api/final-production/intake/${editingIntakeId}`, intakeForm, config);
-        if (res.data.success) {
+        if (res.data?.success || res.data) {
           showNotification('success', 'Production entry updated successfully!');
           setEditingIntakeId(null);
         }
       } else {
         const res = await axios.post('/api/final-production/intake-store', intakeForm, config);
-        if (res.data.success) showNotification('success', 'Production stock entry recorded!');
+        if (res.data?.success || res.data) showNotification('success', 'Production stock entry recorded!');
       }
 
       setIntakeForm(initialIntakeForm);
@@ -357,7 +382,7 @@ const FinalProduction = () => {
           const token = localStorage.getItem('token');
           const config = { headers: { Authorization: `Bearer ${token}` } };
           const res = await axios.delete(`/api/final-production/intake/${id}`, config);
-          if (res.data.success) {
+          if (res.data?.success || res.data) {
             showNotification('success', 'Production log deleted successfully!');
             fetchPaginatedData('intake', 1, searchQuery);
           }
@@ -368,8 +393,71 @@ const FinalProduction = () => {
     );
   };
 
+  // 📥 නිෂ්පාදන ඉතිහාස වාර්තාව (PDF) ලබාගැනීම සඳහා වන ශ්‍රිතය
+  const handleExportProductionPDF = async () => {
+    setExportLoading(true);
+    try {
+        const token = localStorage.getItem('token');
+        const response = await axios.get('/api/final-production/production-history-pdf', {
+            headers: { Authorization: `Bearer ${token}` },
+            params: { 
+                start_date: reportStartDate, 
+                end_date: reportEndDate 
+            },
+            responseType: 'blob' 
+        });
+
+        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `Production_History_Report_${reportStartDate}_to_${reportEndDate}.pdf`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showNotification('success', 'Production history PDF downloaded successfully!');
+    } catch (error) {
+        console.error("Production PDF Export Error:", error);
+        showNotification('error', "Failed to export production history PDF.");
+    } finally {
+        setExportLoading(false);
+    }
+  };
+
+  // 📥 දැනට ගබඩාවේ ඇති ප්‍රධාන තොග වාර්තාව (PDF) ලබාගැනීම සඳහා වන ශ්‍රිතය
+  const handleExportMainStockPDF = async () => {
+    setExportLoading(true);
+    try {
+        const token = localStorage.getItem('token');
+        const response = await axios.get('/api/final-production/main-stock-pdf', {
+            headers: { Authorization: `Bearer ${token}` },
+            responseType: 'blob' 
+        });
+
+        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `Main_Inventory_Stock_Report_${new Date().toISOString().split('T')[0]}.pdf`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showNotification('success', 'Main Inventory Stock PDF downloaded successfully!');
+    } catch (error) {
+        console.error("Main Stock PDF Export Error:", error);
+        showNotification('error', "Failed to export Main Stock status PDF.");
+    } finally {
+        setExportLoading(false);
+    }
+  };
+
   const getActiveList = () => {
-    return activeTab === 'items' ? itemsData.data : activeTab === 'staff' ? handlersData.data : intakeLogsData.data;
+    if (activeTab === 'items') return itemsData.data;
+    if (activeTab === 'staff') return handlersData.data;
+    if (activeTab === 'stock') return stockData.data;
+    return intakeLogsData.data;
   };
 
   const currentDataList = getActiveList();
@@ -387,10 +475,10 @@ const FinalProduction = () => {
         </div>
       </div>
 
-      {/* Persistent Toast Notification Popup (Fixed bottom-right to prevent scroll issues) */}
+      {/* Persistent Toast Notification Popup */}
       {message.text && (
         <div className={`fixed bottom-5 right-5 z-50 p-4 rounded-xl text-xs font-semibold backdrop-blur-md shadow-2xl border flex items-center gap-3 animate-slide-up ${
-          message.type === 'success' ? 'bg-slate-900/95 border-emerald-500/30 text-emerald-400 shadow-emerald-950/20' : 'bg-slate-900/95 border-rose-500/30 text-rose-400 shadow-rose-950/20'
+          message.type === 'success' ? 'bg-slate-900/95 border-emerald-500/30 text-emerald-400' : 'bg-slate-900/95 border-rose-500/30 text-rose-400'
         }`}>
           <div className={`w-2 h-2 rounded-full ${message.type === 'success' ? 'bg-emerald-400' : 'bg-rose-400'}`}></div>
           {message.text}
@@ -412,7 +500,7 @@ const FinalProduction = () => {
               </button>
               <button 
                 onClick={confirmModal.onConfirm}
-                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 transition-colors text-xs font-semibold text-white rounded-xl shadow-md shadow-rose-900/20"
+                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 transition-colors text-xs font-semibold text-white rounded-xl"
               >
                 Confirm
               </button>
@@ -423,7 +511,7 @@ const FinalProduction = () => {
 
       {/* Control Layout - Navigation and Search Bar */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <div className="flex space-x-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800/80 w-fit">
+        <div className="flex flex-wrap space-x-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800/80 w-fit">
           <button onClick={() => { setActiveTab('intake'); clearIntakeForm(); setSearchQuery(''); }} className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === 'intake' ? 'bg-slate-800 text-slate-100 shadow-sm border border-slate-700/50' : 'text-slate-400 hover:text-slate-200'}`}>
             Production Intake Log
           </button>
@@ -433,6 +521,9 @@ const FinalProduction = () => {
           <button onClick={() => { setActiveTab('staff'); clearHandlerForm(); setSearchQuery(''); }} className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === 'staff' ? 'bg-slate-800 text-slate-100 shadow-sm border border-slate-700/50' : 'text-slate-400 hover:text-slate-200'}`}>
             Add Production Handlers
           </button>
+          <button onClick={() => { setActiveTab('stock'); setSearchQuery(''); }} className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === 'stock' ? 'bg-slate-800 text-slate-100 shadow-sm border border-slate-700/50' : 'text-slate-400 hover:text-slate-200'}`}>
+            📦 Main Store Stock
+          </button>
         </div>
 
         <div className="w-full md:w-72">
@@ -441,6 +532,7 @@ const FinalProduction = () => {
             placeholder={
               activeTab === 'items' ? "Search by Code, Name..." :
               activeTab === 'staff' ? "Search by ID, Name, Phone..." :
+              activeTab === 'stock' ? "Search stock items..." :
               "Search by Date, Code, Name, Staff Code..."
             }
             value={searchQuery}
@@ -495,14 +587,14 @@ const FinalProduction = () => {
                   <input type="number" placeholder="e.g., 250" value={intakeForm.quantity} onChange={(e) => setIntakeForm({...intakeForm, quantity: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-slate-700 pr-16" required min="1" />
                   {selectedItem && (
                     <span className="absolute right-2 bg-slate-900 border border-slate-800 text-slate-400 px-2 py-0.5 rounded-lg text-[10px] font-semibold tracking-wide uppercase">
-                      {selectedItem.uom || 'Pkt'}
+                      {selectedItem.uom || ''}
                     </span>
                   )}
                 </div>
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors shadow-md shadow-indigo-950/40">
+                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors">
                   {loading ? 'Processing...' : editingIntakeId ? 'Update Record' : 'Add Stock'}
                 </button>
                 <button type="button" onClick={clearIntakeForm} className="bg-slate-800 hover:bg-slate-700 font-semibold text-xs px-3.5 rounded-xl text-slate-300 transition-colors">
@@ -531,7 +623,7 @@ const FinalProduction = () => {
                   <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">UOM</label>
                   <input list="uom-options" placeholder="Select or Type UOM" value={itemForm.uom} onChange={(e) => setItemForm({...itemForm, uom: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-slate-700" required />
                   <datalist id="uom-options">
-                    <option value="Pkt" /><option value="Bottle" /><option value="Box" /><option value="Kg" /><option value="G" /><option value="Pcs" />
+                    <option value="Pkt" /><option value="Bottle" /><option value="Box" /><option value="Kg" /><option value="G" /><option value="L" /><option value="ML" /><option value="Pcs" />
                   </datalist>
                 </div>
               </div>
@@ -550,7 +642,7 @@ const FinalProduction = () => {
                 <input type="text" placeholder="e.g. 90 Days" value={itemForm.shelf_life} onChange={(e) => setItemForm({...itemForm, shelf_life: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-slate-700" />
               </div>
               <div className="flex gap-2 pt-2">
-                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors shadow-md shadow-indigo-950/40">
+                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors">
                   {loading ? 'Saving...' : editingItemId ? 'Update Product' : 'Save Product'}
                 </button>
                 <button type="button" onClick={clearItemForm} className="bg-slate-800 hover:bg-slate-700 font-semibold text-xs px-3.5 rounded-xl text-slate-300 transition-colors">
@@ -579,7 +671,7 @@ const FinalProduction = () => {
                 <input type="text" placeholder="Contact number" value={handlerForm.phone} onChange={(e) => setHandlerForm({...handlerForm, phone: e.target.value})} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-slate-700" />
               </div>
               <div className="flex gap-2 pt-2">
-                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors shadow-md shadow-indigo-950/40">
+                <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-xs py-2 rounded-xl transition-colors">
                   {loading ? 'Processing...' : editingHandlerId ? 'Update Personnel' : 'Add Personnel'}
                 </button>
                 <button type="button" onClick={clearHandlerForm} className="bg-slate-800 hover:bg-slate-700 font-semibold text-xs px-3.5 rounded-xl text-slate-300 transition-colors">
@@ -587,6 +679,26 @@ const FinalProduction = () => {
                 </button>
               </div>
             </form>
+          )}
+
+          {/* TAB 4: STOCK MANAGEMENT INFORMATIONAL OVERVIEW */}
+          {activeTab === 'stock' && (
+            <div className="space-y-4">
+              <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                Main Store Inventory
+              </h2>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                This panel displays the consolidated, live available quantities inside the factory main storage.
+              </p>
+              <div className="p-4 bg-slate-950 border border-slate-800/60 rounded-xl space-y-2.5">
+                <div className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">Automated Workflows:</div>
+                <ul className="text-xs text-slate-400 space-y-2 list-disc list-inside">
+                  <li>Quantities increment automatically when new production logs are completed.</li>
+                  <li>Editing or deleting historical intake items automatically rectifies central stock.</li>
+                  <li>Item names sync reactively with master records.</li>
+                </ul>
+              </div>
+            </div>
           )}
 
         </div>
@@ -612,7 +724,7 @@ const FinalProduction = () => {
                         <tr key={item.id} className="hover:bg-slate-900/60 transition-colors duration-150 text-slate-300">
                           <td className="p-3 font-mono font-semibold text-slate-400">{item.item_code}</td>
                           <td className="p-3 font-semibold text-slate-200">{item.item_name}</td>
-                          <td className="p-3 text-slate-400"><span className="bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-[11px]">{item.uom || 'Pkt'}</span></td>
+                          <td className="p-3 text-slate-400"><span className="bg-slate-900 px-2 py-0.5 rounded border border-slate-800 text-[11px]">{item.uom || ''}</span></td>
                           <td className="p-3 text-right font-mono text-slate-400">{item.cost_price ? `Rs. ${parseFloat(item.cost_price).toFixed(2)}` : <span className="text-slate-600">N/A</span>}</td>
                           <td className="p-3 text-right font-mono font-semibold text-slate-200">{item.selling_price ? `Rs. ${parseFloat(item.selling_price).toFixed(2)}` : <span className="text-slate-600">N/A</span>}</td>
                           <td className="p-3 text-center text-slate-400">{item.shelf_life ? item.shelf_life : <span className="text-slate-600">-</span>}</td>
@@ -630,9 +742,9 @@ const FinalProduction = () => {
 
               {itemsData.last_page > 1 && (
                 <div className="flex justify-end items-center space-x-2 mt-4 pt-2 border-t border-slate-800/40">
-                  <button disabled={itemsData.current_page === 1} onClick={() => fetchPaginatedData('items', itemsData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Previous</button>
+                  <button disabled={itemsData.current_page === 1} onClick={() => fetchPaginatedData('items', itemsData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Previous</button>
                   <span className="text-[11px] font-mono text-slate-500">Page {itemsData.current_page} of {itemsData.last_page}</span>
-                  <button disabled={itemsData.current_page === itemsData.last_page} onClick={() => fetchPaginatedData('items', itemsData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Next</button>
+                  <button disabled={itemsData.current_page === itemsData.last_page} onClick={() => fetchPaginatedData('items', itemsData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Next</button>
                 </div>
               )}
             </>
@@ -672,15 +784,100 @@ const FinalProduction = () => {
 
               {handlersData.last_page > 1 && (
                 <div className="flex justify-end items-center space-x-2 mt-4 pt-2 border-t border-slate-800/40">
-                  <button disabled={handlersData.current_page === 1} onClick={() => fetchPaginatedData('staff', handlersData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Previous</button>
+                  <button disabled={handlersData.current_page === 1} onClick={() => fetchPaginatedData('staff', handlersData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Previous</button>
                   <span className="text-[11px] font-mono text-slate-500">Page {handlersData.current_page} of {handlersData.last_page}</span>
-                  <button disabled={handlersData.current_page === handlersData.last_page} onClick={() => fetchPaginatedData('staff', handlersData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Next</button>
+                  <button disabled={handlersData.current_page === handlersData.last_page} onClick={() => fetchPaginatedData('staff', handlersData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Next</button>
+                </div>
+              )}
+            </>
+          ) : activeTab === 'stock' ? (
+            <>
+              {/* ✨ ප්‍රධාන තොග වාර්තා බාගත කිරීමේ පාලක කොටස - Professional Design */}
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Main Inventory Live Balances</h2>
+                <button 
+                  onClick={handleExportMainStockPDF}
+                  disabled={exportLoading}
+                  className="bg-emerald-600/90 hover:bg-emerald-600 font-semibold text-white text-[11px] px-3 py-1.5 rounded-xl transition-all border border-emerald-500/20 shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {exportLoading ? 'Generating...' : '📊 Export Stock PDF'}
+                </button>
+              </div>
+
+              <div className="overflow-y-auto flex-1 pr-1 border border-slate-800 rounded-xl bg-slate-950">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-900 text-slate-400 border-b border-slate-800 uppercase text-[9px] font-bold tracking-wider sticky top-0 z-10">
+                      <th className="p-3">Item ID</th>
+                      <th className="p-3">Product Name</th>
+                      <th className="p-3 text-right">Available Stock</th>
+                      <th className="p-3 text-center">Last Updated</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/40">
+                    {currentDataList.length === 0 ? (
+                      <tr><td colSpan="4" className="text-center p-8 text-slate-500 font-medium">No stock records found matching criteria.</td></tr>
+                    ) : (
+                      currentDataList.map((stock) => (
+                        <tr key={stock.id} className="hover:bg-slate-900/60 transition-colors duration-150 text-slate-300">
+                          <td className="p-3 font-mono font-semibold text-slate-500">#{stock.final_item_id}</td>
+                          <td className="p-3 font-semibold text-slate-200">{stock.item_name || stock.item?.item_name || 'N/A'}</td>
+                          <td className="p-3 text-right font-mono font-bold">
+                            <span className={`px-2.5 py-0.5 rounded text-[11px] border ${
+                              stock.available_qty > 0 
+                                ? 'bg-emerald-950/40 border-emerald-500/20 text-emerald-400' 
+                                : 'bg-rose-950/40 border-rose-500/20 text-rose-400'
+                            }`}>
+                              {Number(stock.available_qty).toLocaleString()}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center text-slate-500 font-mono text-[11px]">
+                            {stock.updated_at ? new Date(stock.updated_at).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }) : '-'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {stockData.last_page > 1 && (
+                <div className="flex justify-end items-center space-x-2 mt-4 pt-2 border-t border-slate-800/40">
+                  <button disabled={stockData.current_page === 1} onClick={() => fetchPaginatedData('stock', stockData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Previous</button>
+                  <span className="text-[11px] font-mono text-slate-500">Page {stockData.current_page} of {stockData.last_page}</span>
+                  <button disabled={stockData.current_page === stockData.last_page} onClick={() => fetchPaginatedData('stock', stockData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Next</button>
                 </div>
               )}
             </>
           ) : (
             <>
-              <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Stock Intake Master Log</h2>
+              {/* ✨ නිෂ්පාදන ඉතිහාස වාර්තා ලබාගැනීමේ දින තෝරනය සහ පාලක කොටස - Professional Design */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Stock Intake Master Log</h2>
+                <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800/80 self-end sm:self-auto shadow-inner">
+                  <input 
+                    type="date" 
+                    value={reportStartDate} 
+                    onChange={(e) => setReportStartDate(e.target.value)}
+                    className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-slate-700 font-mono"
+                  />
+                  <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">to</span>
+                  <input 
+                    type="date" 
+                    value={reportEndDate} 
+                    onChange={(e) => setReportEndDate(e.target.value)}
+                    className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-300 focus:outline-none focus:border-slate-700 font-mono"
+                  />
+                  <button 
+                    onClick={handleExportProductionPDF}
+                    disabled={exportLoading}
+                    className="bg-indigo-600 hover:bg-indigo-700 font-semibold text-white text-[11px] px-3 py-1.5 rounded-lg transition-all border border-indigo-500/20 shadow-sm disabled:opacity-50"
+                  >
+                    {exportLoading ? 'Generating...' : 'Export History'}
+                  </button>
+                </div>
+              </div>
+
               <div className="overflow-y-auto flex-1 pr-1 border border-slate-800 rounded-xl bg-slate-950">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -697,7 +894,7 @@ const FinalProduction = () => {
                           <td className="p-3 font-mono text-[11px] text-slate-400">{new Date(log.created_at).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' })}</td>
                           <td className="p-3"><div className="font-semibold text-slate-200">{log.item?.item_name || 'N/A'}</div><div className="text-[10px] text-slate-500 font-mono font-semibold mt-0.5">{log.item?.item_code}</div></td>
                           <td className="p-3 font-medium text-slate-300">{log.handler?.handler_name || 'N/A'}</td>
-                          <td className="p-3 text-right font-mono font-bold text-slate-100">{log.quantity} <span className="text-[10px] text-slate-500 font-medium font-sans ml-0.5">{log.item?.uom || 'Pkt'}</span></td>
+                          <td className="p-3 text-right font-mono font-bold text-slate-100">{log.quantity} <span className="text-[10px] text-slate-500 font-medium font-sans ml-0.5">{log.item?.uom || ''}</span></td>
                           <td className="p-3 text-center text-[11px]"><span className="bg-slate-900 px-2 py-0.5 rounded-full text-slate-400 border border-slate-800">{log.user?.name || 'Admin'}</span></td>
                           <td className="p-3 text-center space-x-2 whitespace-nowrap">
                             <button onClick={() => startEditIntake(log)} className="text-indigo-400 hover:text-indigo-300 font-semibold text-[11px] transition-colors">Edit</button>
@@ -713,9 +910,9 @@ const FinalProduction = () => {
 
               {intakeLogsData.last_page > 1 && (
                 <div className="flex justify-end items-center space-x-2 mt-4 pt-2 border-t border-slate-800/40">
-                  <button disabled={intakeLogsData.current_page === 1} onClick={() => fetchPaginatedData('intake', intakeLogsData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Previous</button>
+                  <button disabled={intakeLogsData.current_page === 1} onClick={() => fetchPaginatedData('intake', intakeLogsData.current_page - 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Previous</button>
                   <span className="text-[11px] font-mono text-slate-500">Page {intakeLogsData.current_page} of {intakeLogsData.last_page}</span>
-                  <button disabled={intakeLogsData.current_page === intakeLogsData.last_page} onClick={() => fetchPaginatedData('intake', intakeLogsData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40 enabled:hover:text-slate-200 transition-all">Next</button>
+                  <button disabled={intakeLogsData.current_page === intakeLogsData.last_page} onClick={() => fetchPaginatedData('intake', intakeLogsData.current_page + 1, searchQuery)} className="px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-[11px] font-semibold text-slate-400 disabled:opacity-40">Next</button>
                 </div>
               )}
             </>

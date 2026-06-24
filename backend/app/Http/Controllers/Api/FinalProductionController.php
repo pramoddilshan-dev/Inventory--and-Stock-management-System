@@ -9,6 +9,9 @@ use App\Models\FinalProductionIntakeLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use App\Models\MainInventoryStock;
 
 class FinalProductionController extends Controller
 {
@@ -25,17 +28,26 @@ class FinalProductionController extends Controller
 
         $query = FinalItem::orderBy('item_name', 'asc');
 
-        // Server-side global search for items by name or code
         if (!empty($search)) {
             $query->where(function ($q) use ($search) {
                 $q->where('item_name', 'like', "%{$search}%")
-                  ->orWhere('item_code', 'like', "%{$search}%");
+                ->orWhere('item_code', 'like', "%{$search}%");
             });
+        }
+
+        if ($request->has('all') || $request->query('per_page') == 9999) {
+            $items = $query->get();
+            return response()->json(['success' => true, 'data' => $items], 200);
         }
 
         $items = $query->paginate(10);
         return response()->json(['success' => true, 'data' => $items], 200);
     }
+
+    // public function getAllItemsForDropdown() {
+    //     $items = FinalItem::all();
+    //     return response()->json(['success' => true, 'data' => $items]);
+    // }
 
     /**
      * Register a new final item
@@ -330,5 +342,58 @@ class FinalProductionController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    // Get current stock levels for all final items in the main inventory
+    public function getMainStock()
+    {
+        try {
+            $stock = \App\Models\MainInventoryStock::orderBy('item_name', 'asc')->get();
+
+            return response()->json([
+                'success' => true,
+                'data' => $stock
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Stock data could not be retrieved: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Exports the production intake logs history within a date range as a PDF report.
+     */
+    public function downloadProductionPdf(Request $request)
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'required|date',
+        ]);
+
+        $startDate = Carbon::parse($request->start_date)->startOfDay();
+        $endDate = Carbon::parse($request->end_date)->endOfDay();
+
+        $history = FinalProductionIntakeLog::with(['item', 'handler', 'user'])
+            ->whereBetween('created_at', [$startDate, $endDate])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $pdf = PDF::loadView('pdf.production_history', compact('history', 'request'));
+        
+        return $pdf->download("Production_History_Report_{$request->start_date}_to_{$request->end_date}.pdf");
+    }
+
+    /**
+     * Exports the main inventory stock data as a PDF report.
+     */
+    public function downloadStockPdf()
+    {
+        $stockItems = MainInventoryStock::with(['item'])->orderBy('id', 'asc')->get();
+
+        $pdf = PDF::loadView('pdf.main_stock', compact('stockItems'));
+        
+        return $pdf->download("Main_Inventory_Stock_Report_" . date('Y-m-d') . ".pdf");
     }
 }

@@ -125,6 +125,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/intake-store', [FinalProductionController::class, 'storeIntake']);
         Route::put('/intake/{id}', [FinalProductionController::class, 'updateIntake']);
         Route::delete('/intake/{id}', [FinalProductionController::class, 'deleteIntake']);
+        Route::get('/stock', [FinalProductionController::class, 'getMainStock']);
+        // Route::get('/items-dropdown-all', [FinalProductionController::class, 'getAllItemsForDropdown']);
+
+        // Production Intake Logs History & Main Stock PDF Reports
+        Route::get('/production-history-pdf', [FinalProductionController::class, 'downloadProductionPdf']);
+        Route::get('/main-stock-pdf', [FinalProductionController::class, 'downloadStockPdf']);
     });
 
     // ==========================================================================
@@ -141,6 +147,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/pending-trips', [DistributionController::class, 'getPendingDispatches']);
         Route::post('/load-stock', [DistributionController::class, 'loadStock']); // Morning Dispatch
         Route::post('/reconcile/{id}', [DistributionController::class, 'reconcileDispatch']); // Evening Reconciliation
+        Route::get('/main-stock-items', [DistributionController::class, 'getMainStockItems']);
+        Route::get('/vehicle-stock/{vehicleId}', [DistributionController::class, 'getVehicleStock']);
+
+        // History & Report Management Routes
+        Route::get('/dispatch-history', [DistributionController::class, 'getDispatchHistory']);
+        Route::get('/dispatch-history-pdf', [DistributionController::class, 'downloadHistoryPdf']);
+
     });
 
 

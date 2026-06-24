@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
 const Distribution = () => {
-  // Navigation Tabs state: dispatch (Morning), reconcile (Evening), master (Setup)
+  // Navigation Tabs state: dispatch (Morning), reconcile (Evening), master (Setup), history (Reporting Engine)
   const [activeTab, setActiveTab] = useState('dispatch'); 
   const [masterSubTab, setMasterSubTab] = useState('vehicle'); // vehicle or rep inside master tab
   const [searchQuery, setSearchQuery] = useState('');
@@ -10,6 +10,13 @@ const Distribution = () => {
   // Helper to get current local date string (YYYY-MM-DD)
   const getCurrentDateString = () => {
     return new Date().toISOString().slice(0, 10);
+  };
+
+  // Helper to get a date string from a few days back (Defaulting history intervals to last 7 days)
+  const getPastDateString = (daysAgo) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    return d.toISOString().slice(0, 10);
   };
 
   // 📝 MASTER FORM STATES
@@ -28,6 +35,15 @@ const Distribution = () => {
   const [reconcileActionType, setReconcileActionType] = useState('carry_forward'); // carry_forward or unload_to_store
   const [reconcileItems, setReconcileItems] = useState([]); // holds array of item balances being edited
 
+  // NEW FEATURES STATE VARIABLES
+  const [selectedVehicleStockData, setSelectedVehicleStockData] = useState(null); // Holds dynamic live truck items data
+  const [selectedVehicleNo, setSelectedVehicleNo] = useState(''); // Tracking active vehicle plate context
+
+  // 📊 PHASE 3 HISTORY FILTER ENGINE STATES
+  const [historyStartDate, setHistoryStartDate] = useState(getPastDateString(7)); // Default to past rolling week
+  const [historyEndDate, setHistoryEndDate] = useState(getCurrentDateString());
+  const [historicalRecordsList, setHistoricalRecordsList] = useState([]); // Aggregating responses
+
   // DATA STORAGE STATES
   const [masterItems, setMasterItems] = useState([]);
   const [vehicles, setVehicles] = useState([]);
@@ -45,7 +61,10 @@ const Distribution = () => {
   // Initial Boot: Fetch configuration dependencies
   useEffect(() => {
     fetchInitialSetupData();
-  }, [activeTab]);
+    // Reset view tracking data on view shifts to prevent overlapping states
+    setSelectedVehicleStockData(null);
+    setSelectedVehicleNo('');
+  }, [activeTab, masterSubTab]);
 
   const fetchInitialSetupData = async () => {
     try {
@@ -53,9 +72,9 @@ const Distribution = () => {
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
       // Pull items from your existing Final Production API to populate bulk allocations
-      const resItems = await axios.get('/api/final-production/items?per_page=100', config);
+      const resItems = await axios.get('/api/distribution/main-stock-items', config);
       if (resItems.data.success) {
-        setMasterItems(resItems.data.data.data || resItems.data.data || []);
+        setMasterItems(resItems.data.data || []);
       }
 
       // Pull distribution data modules
@@ -68,6 +87,10 @@ const Distribution = () => {
       if (activeTab === 'reconcile') {
         const resPending = await axios.get('/api/distribution/pending-trips', config);
         if (resPending.data.success) setPendingDispatches(resPending.data.data || []);
+      }
+
+      if (activeTab === 'history') {
+        fetchHistoricalLogisticsLogs();
       }
     } catch (err) {
       console.error("Error syncing distribution requirements.", err);
@@ -91,11 +114,99 @@ const Distribution = () => {
     });
   };
 
+  // NEW FETCH HANDLER: Fetch live rolling stock entries for a specific vehicle from backend API
+  const fetchVehicleLiveStock = async (vehicleId, vehicleNo) => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await axios.get(`/api/distribution/vehicle-stock/${vehicleId}`, config);
+      if (res.data.success) {
+        setSelectedVehicleStockData(res.data.data || []);
+        setSelectedVehicleNo(vehicleNo);
+      } else {
+        showNotification('error', 'Failed to fetch the real-time lorry stock lines.');
+      }
+    } catch (err) {
+      showNotification('error', 'Network error occurred while fetching vehicle rolling warehouse stock.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // NEW HISTORY COMPILER HANDLER: Fetch aggregated historical database logs based on date filter bounds
+  const fetchHistoricalLogisticsLogs = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const config = { 
+        headers: { Authorization: `Bearer ${token}` },
+        params: { start_date: historyStartDate, end_date: historyEndDate }
+      };
+      const res = await axios.get('/api/distribution/dispatch-history', config);
+      if (res.data.success) {
+        setHistoricalRecordsList(res.data.data || []);
+      } else {
+        showNotification('error', 'Failed to pull filtered historical logs parameters.');
+      }
+    } catch (err) {
+      showNotification('error', 'Authentication failure tracking archive logs databases.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // NEW PDF LOGISTICS DOWNLOAD HANDLER: Triggers document conversion stream directly inside window context
+  /**
+   * Handles exporting and downloading the logistics summary report as a PDF.
+   */
+  /**
+   * Handles exporting and downloading the logistics summary report as a PDF.
+   */
+  const handleExportPDF = async () => {
+    try {
+        // Retrieve the authentication token from local storage
+        const token = localStorage.getItem('token');
+
+        // Request the PDF blob from the backend with authorization headers and date parameters
+        // Note: URL updated to match the exact route defined in api.php
+        const response = await axios.get('/api/distribution/dispatch-history-pdf', {
+            headers: { 
+                Authorization: `Bearer ${token}` 
+            },
+            params: { 
+                start_date: historyStartDate, 
+                end_date: historyEndDate 
+            },
+            responseType: 'blob' 
+        });
+
+        // Convert the received binary data into a downloadable URL
+        const blob = new Blob([response.data], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(blob);
+        
+        // Create a temporary anchor element to programmatically trigger the download
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `Logistics_Summary_Report_${historyStartDate}.pdf`);
+        document.body.appendChild(link);
+        link.click();
+        
+        // Clean up the DOM and memory by removing the link and revoking the object URL
+        link.remove();
+        window.URL.revokeObjectURL(url);
+
+    } catch (error) {
+        console.error("PDF Download Error:", error);
+        alert("Failed to download the PDF report. Please try again.");
+    }
+  };
+
   // ==========================================================================
   // ☀️ MORNING LOGIC: BULK LOADING INTERFACE HANDLERS
   // ==========================================================================
   
-  const handleVehicleSelectionChange = (vehicleId) => {
+  const handleVehicleSelectionChange = async (vehicleId) => {
     setDispatchForm({ ...dispatchForm, vehicle_id: vehicleId });
     if (!vehicleId) {
       setBulkLoadItems([]);
@@ -104,7 +215,33 @@ const Distribution = () => {
 
     const selectedVehicle = vehicles.find(v => v.id === parseInt(vehicleId));
     
-    // SMART LOGIC: Match all production master items against the vehicle's active live rolling stock
+    // FETCH LIVE STOCK: Query the backend endpoint to fetch live accurate rolling warehouse leftovers
+    try {
+      const token = localStorage.getItem('token');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await axios.get(`/api/distribution/vehicle-stock/${vehicleId}`, config);
+      
+      if (res.data.success) {
+        const liveStockData = res.data.data || [];
+        const structuredBulkItems = masterItems.map(item => {
+          const liveLeftover = liveStockData.find(s => s.final_item_id === item.id);
+          return {
+            final_item_id: item.id,
+            item_name: item.item_name,
+            item_code: item.item_code,
+            uom: item.uom || 'Pkt',
+            carried_forward_qty: liveLeftover ? liveLeftover.current_qty : 0,
+            new_loaded_qty: 0
+          };
+        });
+        setBulkLoadItems(structuredBulkItems);
+        return;
+      }
+    } catch (err) {
+      console.error("Error fetching live vehicle stock from backend, falling back to local object maps.", err);
+    }
+
+    // SMART LOGIC FALLBACK: Match production master items against locally available vehicle array references
     const structuredBulkItems = masterItems.map(item => {
       const liveLeftover = selectedVehicle?.live_stocks?.find(s => s.final_item_id === item.id);
       return {
@@ -316,12 +453,15 @@ const Distribution = () => {
 
       {/* GLOBAL TAB SWITCH ENGINE */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <div className="flex space-x-2 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800/80 w-fit backdrop-blur-md">
+        <div className="flex flex-wrap space-x-2 bg-slate-900/60 p-1.5 rounded-xl border border-slate-800/80 w-fit backdrop-blur-md">
           <button onClick={() => { setActiveTab('dispatch'); setSelectedDispatch(null); }} className={`px-4 py-2 text-xs font-bold rounded-lg transition-all duration-300 ${activeTab === 'dispatch' ? 'bg-indigo-600 shadow-lg shadow-indigo-600/30 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
             ☀️ Morning Loading Dispatch
           </button>
           <button onClick={() => { setActiveTab('reconcile'); }} className={`px-4 py-2 text-xs font-bold rounded-lg transition-all duration-300 ${activeTab === 'reconcile' ? 'bg-indigo-600 shadow-lg shadow-indigo-600/30 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
             🌙 Evening Reconciliation
+          </button>
+          <button onClick={() => { setActiveTab('history'); setSelectedDispatch(null); }} className={`px-4 py-2 text-xs font-bold rounded-lg transition-all duration-300 ${activeTab === 'history' ? 'bg-indigo-600 shadow-lg shadow-indigo-600/30 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
+            📊 Logistics History & Reports
           </button>
           <button onClick={() => { setActiveTab('master'); setSelectedDispatch(null); }} className={`px-4 py-2 text-xs font-bold rounded-lg transition-all duration-300 ${activeTab === 'master' ? 'bg-indigo-600 shadow-lg shadow-indigo-600/30 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
             🚚 Distribution Registry Setup
@@ -430,48 +570,129 @@ const Distribution = () => {
             </div>
           )}
 
-          {/* TAB 3: REGISTER STATIC ASSETS SYSTEM DATA CONTROL MODULES */}
-          {activeTab === 'master' && (
-            <form onSubmit={handleMasterSetupSubmit} className="space-y-4">
-              <div className="flex bg-slate-950 border border-slate-800/80 p-1 rounded-xl mb-4">
-                <button type="button" onClick={() => setMasterSubTab('vehicle')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all ${masterSubTab === 'vehicle' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>+ Lorry Mobile Wh</button>
-                <button type="button" onClick={() => setMasterSubTab('rep')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all ${masterSubTab === 'rep' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>+ Sales Representative</button>
+          {/* NEW TAB 4: HISTORICAL TIMELINE CONFIGURATION CONTROL ENGINE */}
+          {activeTab === 'history' && (
+            <div className="space-y-4">
+              <h2 className="text-sm font-bold text-indigo-400 uppercase tracking-wider mb-2">Filter Parameters</h2>
+              <p className="text-[11px] text-slate-400 mb-4">Select custom date range thresholds to compile localized summaries or print PDF data manifests.</p>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Start Date Threshold</label>
+                <input 
+                  type="date" 
+                  value={historyStartDate} 
+                  onChange={(e) => setHistoryStartDate(e.target.value)} 
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500" 
+                />
               </div>
 
-              {masterSubTab === 'vehicle' ? (
-                <>
-                  <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Register Lorry Location</h3>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Vehicle Registration Plate Number</label>
-                    <input type="text" placeholder="e.g. WP-BCA-5623" value={vehicleForm.vehicle_no} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicle_no: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Assigned Route Area Area</label>
-                    <input type="text" placeholder="e.g. Balangoda Sector" value={vehicleForm.route_area} onChange={(e) => setVehicleForm({ ...vehicleForm, route_area: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
-                  </div>
-                </>
-              ) : (
-                <>
-                  <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Add Field Agent Representative</h3>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Representative Staff Identifier Code</label>
-                    <input type="text" placeholder="e.g. REP-42" value={repForm.rep_code} onChange={(e) => setRepForm({ ...repForm, rep_code: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Representative Professional Name</label>
-                    <input type="text" placeholder="e.g. Kamal Perera" value={repForm.name} onChange={(e) => setRepForm({ ...repForm, name: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Contact Phone Number</label>
-                    <input type="text" placeholder="e.g. 077XXXXXXX" value={repForm.phone} onChange={(e) => setRepForm({ ...repForm, phone: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
-                  </div>
-                </>
-              )}
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">End Date Threshold</label>
+                <input 
+                  type="date" 
+                  value={historyEndDate} 
+                  onChange={(e) => setHistoryEndDate(e.target.value)} 
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500" 
+                />
+              </div>
 
-              <button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700 font-bold text-xs py-2.5 rounded-xl transition-all">
-                Save System Constants
-              </button>
-            </form>
+              <div className="pt-2 space-y-2">
+                <button 
+                  type="button" 
+                  onClick={fetchHistoricalLogisticsLogs} 
+                  disabled={loading}
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-md"
+                >
+                  {loading ? 'Compiling Datasets...' : '🔎 Sync History Preview'}
+                </button>
+                
+                <button 
+                  type="button" 
+                  onClick={handleExportPDF} 
+                  disabled={loading || historicalRecordsList.length === 0}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-900 disabled:text-slate-600 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-md flex items-center justify-center gap-2"
+                >
+                  📥 Export Document PDF
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: REGISTER STATIC ASSETS SYSTEM DATA CONTROL MODULES */}
+          {activeTab === 'master' && (
+            selectedVehicleStockData ? (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center border-b border-indigo-900/40 pb-2 mb-2">
+                  <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Live Stock: {selectedVehicleNo}</h3>
+                  <button 
+                    type="button" 
+                    onClick={() => { setSelectedVehicleStockData(null); setSelectedVehicleNo(''); }}
+                    className="text-[10px] text-slate-400 hover:text-slate-200 uppercase font-bold bg-slate-800 px-2 py-1 rounded-lg transition-all"
+                  >
+                    ← Back
+                  </button>
+                </div>
+                <div className="max-h-[350px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                  {selectedVehicleStockData.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic text-center py-4">No live inventory currently loaded inside this lorry truck.</p>
+                  ) : (
+                    selectedVehicleStockData.map((st, index) => (
+                      <div key={index} className="bg-slate-950 p-2.5 border border-slate-800/60 rounded-xl flex justify-between items-center">
+                        <div>
+                          <div className="text-xs font-bold text-slate-200">{st.item_name}</div>
+                          <div className="text-[10px] font-mono text-slate-500">{st.item_code}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-xs font-mono font-bold text-emerald-400">{st.current_qty}</div>
+                          <div className="text-[9px] text-slate-400 uppercase font-semibold">{st.uom}</div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleMasterSetupSubmit} className="space-y-4">
+                <div className="flex bg-slate-950 border border-slate-800/80 p-1 rounded-xl mb-4">
+                  <button type="button" onClick={() => setMasterSubTab('vehicle')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all ${masterSubTab === 'vehicle' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>+ Lorry Mobile Wh</button>
+                  <button type="button" onClick={() => setMasterSubTab('rep')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all ${masterSubTab === 'rep' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>+ Sales Representative</button>
+                </div>
+
+                {masterSubTab === 'vehicle' ? (
+                  <>
+                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Register Lorry Location</h3>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Vehicle Registration Plate Number</label>
+                      <input type="text" placeholder="e.g. WP-BCA-5623" value={vehicleForm.vehicle_no} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicle_no: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Assigned Route Area Area</label>
+                      <input type="text" placeholder="e.g. Balangoda Sector" value={vehicleForm.route_area} onChange={(e) => setVehicleForm({ ...vehicleForm, route_area: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wide">Add Field Agent Representative</h3>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Representative Staff Identifier Code</label>
+                      <input type="text" placeholder="e.g. REP-42" value={repForm.rep_code} onChange={(e) => setRepForm({ ...repForm, rep_code: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Representative Professional Name</label>
+                      <input type="text" placeholder="e.g. Kamal Perera" value={repForm.name} onChange={(e) => setRepForm({ ...repForm, name: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1">Contact Phone Number</label>
+                      <input type="text" placeholder="e.g. 077XXXXXXX" value={repForm.phone} onChange={(e) => setRepForm({ ...repForm, phone: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" required />
+                    </div>
+                  </>
+                )}
+
+                <button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700 font-bold text-xs py-2.5 rounded-xl transition-all">
+                  Save System Constants
+                </button>
+              </form>
+            )
           )}
 
         </div>
@@ -582,7 +803,7 @@ const Distribution = () => {
                       <th className="p-3">Product Name</th>
                       <th className="p-3 text-center font-black text-slate-400">Total Loaded</th>
                       <th className="p-3 text-center text-indigo-400" style={{ width: '100px' }}>Actual Sales</th>
-                      <th className="p-3 text-center text-rose-400" style={{ width: '100px' }}>Damaged Qty</th>
+                      <th className="p-3 text-center text-rose-400 bg-rose-950/10 rounded-t-lg" style={{ width: '100px' }}>Damaged Qty</th>
                       <th className="p-3 text-center text-emerald-400" style={{ width: '100px' }}>Remaining Leftover</th>
                     </tr>
                   </thead>
@@ -603,13 +824,13 @@ const Distribution = () => {
                             className="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 font-mono font-bold text-center py-1 rounded text-indigo-400 text-xs" 
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-2 bg-rose-950/10 rounded-lg">
                           <input 
                             type="number" 
                             min="0"
                             value={item.damaged_qty} 
                             onChange={(e) => handleEveningItemFormMetrics(item.final_item_id, 'damaged_qty', e.target.value)}
-                            className="w-full bg-slate-950 border border-slate-800 focus:border-rose-500 font-mono font-bold text-center py-1 rounded text-rose-400 text-xs" 
+                            className={`w-full bg-slate-950 border ${item.damaged_qty > 0 ? 'border-rose-500 bg-rose-950/20' : 'border-slate-800'} focus:border-rose-500 font-mono font-bold text-center py-1 rounded text-rose-400 text-xs transition-all`} 
                           />
                         </td>
                         <td className="p-2">
@@ -623,6 +844,67 @@ const Distribution = () => {
                         </td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {/* NEW TAB 4 ACTION MODE: HISTORICAL PREVIEW LOGS AND MATRIX SPLITS LIST */}
+          {activeTab === 'history' && (
+            <>
+              <h2 className="text-sm font-bold text-indigo-400 uppercase tracking-wider mb-4">Historical Logistics Statements Summary Log</h2>
+              <div className="overflow-y-auto flex-1 pr-1 border border-slate-800 rounded-xl bg-slate-950/60">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-900 text-slate-400 border-b border-slate-800 uppercase text-[9px] font-bold tracking-wider sticky top-0 z-10">
+                      <th className="p-3">Voyage Summary</th>
+                      <th className="p-3">Sales Agent</th>
+                      <th className="p-3 text-center">Status</th>
+                      <th className="p-3">Allocated Cargo Item Matrix Details Breakdown</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {historicalRecordsList.length === 0 ? (
+                      <tr><td colSpan="4" className="text-center p-12 text-slate-500 font-medium">No tracking historical statements recorded within this selected period window. Use filter queries.</td></tr>
+                    ) : (
+                      historicalRecordsList.map((log) => (
+                        <tr key={log.id} className="hover:bg-indigo-600/5 text-slate-300 transition-all align-top">
+                          <td className="p-3 font-mono space-y-1">
+                            <div className="text-slate-400 font-bold">{log.dispatch_date}</div>
+                            <div className="text-indigo-400 font-black text-xs">{log.gate_pass_no}</div>
+                            <div className="text-[10px] text-slate-500 font-sans font-semibold">Lorry: {log.vehicle?.vehicle_no}</div>
+                          </td>
+                          <td className="p-3 font-sans">
+                            <div className="font-bold text-slate-200">{log.sales_rep?.name || 'N/A'}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">{log.sales_rep?.rep_code || '-'}</div>
+                          </td>
+                          <td className="p-3 text-center">
+                            <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wide border ${
+                              log.status === 'reconciled' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                              log.status === 'unloaded' ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                            }`}>
+                              {log.status}
+                            </span>
+                          </td>
+                          <td className="p-2">
+                            <div className="bg-slate-950/60 border border-slate-800/50 rounded-lg p-2 space-y-1.5 max-h-[120px] overflow-y-auto">
+                              {log.items?.map((ch, idx) => (
+                                <div key={idx} className="flex justify-between items-center text-[11px] border-b border-slate-900 pb-1 last:border-0">
+                                  <span className="font-medium text-slate-400 truncate max-w-[120px]">{ch.item?.item_name || `ID: ${ch.final_item_id}`}</span>
+                                  <div className="flex gap-3 font-mono text-[10px]">
+                                    <span title="Loaded Total" className="text-slate-400">L:{ch.total_qty}</span>
+                                    <span title="Actual Sales" className="text-indigo-400 font-bold">S:{ch.actual_sales ?? 0}</span>
+                                    <span title="Damaged Qty" className="text-rose-400 font-bold">D:{ch.damaged_qty ?? 0}</span>
+                                    <span title="Remaining Balance" className="text-emerald-400">R:{ch.remaining_qty ?? 0}</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -665,7 +947,18 @@ const Distribution = () => {
                             <>
                               <td className="p-3 font-mono font-bold text-indigo-400">{data.vehicle_no}</td>
                               <td className="p-3 font-semibold text-slate-200">{data.route_area}</td>
-                              <td className="p-3 text-center font-mono font-black text-slate-400">{data.live_stocks?.filter(s => s.quantity > 0).length || 0} Products</td>
+                              <td className="p-3 text-center font-mono font-black text-slate-400">
+                                <div className="flex items-center justify-center gap-2">
+                                  <span>{data.live_stocks?.filter(s => s.quantity > 0).length || 0} Products</span>
+                                  <button 
+                                    type="button"
+                                    onClick={() => fetchVehicleLiveStock(data.id, data.vehicle_no)}
+                                    className="bg-indigo-950 border border-indigo-800/50 hover:bg-indigo-900 text-indigo-400 font-bold px-2 py-1 rounded-lg text-[10px] uppercase tracking-wide transition-all ml-2"
+                                  >
+                                    View Live Stock
+                                  </button>
+                                </div>
+                              </td>
                             </>
                           ) : (
                             <>
