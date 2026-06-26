@@ -522,7 +522,7 @@ const FinalProduction = () => {
             Add Production Handlers
           </button>
           <button onClick={() => { setActiveTab('stock'); setSearchQuery(''); }} className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === 'stock' ? 'bg-slate-800 text-slate-100 shadow-sm border border-slate-700/50' : 'text-slate-400 hover:text-slate-200'}`}>
-            📦 Main Store Stock
+             Main Store Stock
           </button>
         </div>
 
@@ -792,7 +792,7 @@ const FinalProduction = () => {
             </>
           ) : activeTab === 'stock' ? (
             <>
-              {/* ✨ ප්‍රධාන තොග වාර්තා බාගත කිරීමේ පාලක කොටස - Professional Design */}
+              {/*  Export Main Stock PDF */}
               <div className="flex items-center justify-between gap-3 mb-4">
                 <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Main Inventory Live Balances</h2>
                 <button 
@@ -800,7 +800,7 @@ const FinalProduction = () => {
                   disabled={exportLoading}
                   className="bg-emerald-600/90 hover:bg-emerald-600 font-semibold text-white text-[11px] px-3 py-1.5 rounded-xl transition-all border border-emerald-500/20 shadow-sm flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  {exportLoading ? 'Generating...' : '📊 Export Stock PDF'}
+                  {exportLoading ? 'Generating...' : ' Export Stock PDF'}
                 </button>
               </div>
 
@@ -851,7 +851,7 @@ const FinalProduction = () => {
             </>
           ) : (
             <>
-              {/* ✨ නිෂ්පාදන ඉතිහාස වාර්තා ලබාගැනීමේ දින තෝරනය සහ පාලක කොටස - Professional Design */}
+              {/* Export Production Intake logs report */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                 <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Stock Intake Master Log</h2>
                 <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800/80 self-end sm:self-auto shadow-inner">
