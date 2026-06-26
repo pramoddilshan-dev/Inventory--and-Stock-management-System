@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->string('handler_name');
             $table->string('phone')->nullable();
-            $table->boolean('is_active')->default(true); // Dropdown එකට active අය විතරක් ගන්න
+            $table->boolean('is_active')->default(true);
             $table->timestamps();
         });
     }
