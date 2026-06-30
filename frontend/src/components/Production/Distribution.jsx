@@ -23,6 +23,10 @@ const Distribution = () => {
   const [vehicleForm, setVehicleForm] = useState({ vehicle_no: '', route_area: '' });
   const [repForm, setRepForm] = useState({ rep_code: '', name: '', phone: '' });
   
+  // Edit Mode States for Master Data Updates
+  const [editingVehicleId, setEditingVehicleId] = useState(null);
+  const [editingRepId, setEditingRepId] = useState(null);
+  
   // Morning Dispatch Form State
   const [dispatchForm, setDispatchForm] = useState({
     vehicle_id: '',
@@ -64,6 +68,7 @@ const Distribution = () => {
     // Reset view tracking data on view shifts to prevent overlapping states
     setSelectedVehicleStockData(null);
     setSelectedVehicleNo('');
+    cancelMasterEdit(); // Clear active edits when tabs change
   }, [activeTab, masterSubTab]);
 
   const fetchInitialSetupData = async () => {
@@ -77,7 +82,7 @@ const Distribution = () => {
         setMasterItems(resItems.data.data || []);
       }
 
-      // Pull distribution data modules
+      // Pull distribution data modules (Fetches ALL records to populate master table including inactive ones)
       const resVehicles = await axios.get('/api/distribution/vehicles', config);
       if (resVehicles.data.success) setVehicles(resVehicles.data.data || []);
 
@@ -295,23 +300,21 @@ const Distribution = () => {
     setSelectedDispatch(dispatchTrip);
     
     // Map items from backend dispatch logs into dynamic editing states
-    // Modified: Initialized numerical inputs to empty string to prevent default pre-filling
     const itemsMap = dispatchTrip.items.map(i => ({
       final_item_id: i.final_item_id,
       item_name: i.item?.item_name || `Item ID: ${i.final_item_id}`,
       item_code: i.item?.item_code || '-',
       uom: i.item?.uom || 'Pkt',
-      total_qty: i.total_qty, // fixed ceiling constraint
-      actual_sales: '', // Empty state instead of 0
-      damaged_qty: '', // Empty state instead of 0
-      remaining_qty: '' // FIXED: Initialized as empty instead of morning total_qty
+      total_qty: i.total_qty, 
+      actual_sales: '', 
+      damaged_qty: '', 
+      remaining_qty: '' 
     }));
     
     setReconcileItems(itemsMap);
   };
 
   const handleEveningItemFormMetrics = (itemId, alteredField, numericValue) => {
-    // Preserve empty string value for controlled manual inputs typing flow
     const value = numericValue === "" ? "" : (parseInt(numericValue) || 0);
     const numericValForCalc = parseInt(numericValue) || 0;
     
@@ -321,7 +324,6 @@ const Distribution = () => {
       let updatedItem = { ...item, [alteredField]: value };
       const totalCeiling = updatedItem.total_qty;
 
-      // Safe evaluation fallback parameters for calculation matrix
       const currentSales = alteredField === 'actual_sales' ? numericValForCalc : (parseInt(item.actual_sales) || 0);
       const currentDamaged = alteredField === 'damaged_qty' ? numericValForCalc : (parseInt(item.damaged_qty) || 0);
       const currentRemaining = alteredField === 'remaining_qty' ? numericValForCalc : (parseInt(item.remaining_qty) || 0);
@@ -362,7 +364,6 @@ const Distribution = () => {
       const token = localStorage.getItem('token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
-      // Parse empty strings to 0 before sending payload data package back to server API
       const finalizedPayloadItems = reconcileItems.map(item => ({
         final_item_id: item.final_item_id,
         actual_sales: parseInt(item.actual_sales) || 0,
@@ -388,9 +389,29 @@ const Distribution = () => {
   };
 
   // ==========================================================================
-  // SETUP SUB-FORMS: MASTER CRUDS
+  // SETUP SUB-FORMS: MASTER CRUDS (CREATE, EDIT, TOGGLE STATUS)
   // ==========================================================================
   
+  // Cancels any active edit modes and resets forms
+  const cancelMasterEdit = () => {
+    setEditingVehicleId(null);
+    setVehicleForm({ vehicle_no: '', route_area: '' });
+    setEditingRepId(null);
+    setRepForm({ rep_code: '', name: '', phone: '' });
+  };
+
+  // Setup form with existing data to initiate PUT request flow
+  const initiateEditVehicle = (vehicle) => {
+    setEditingVehicleId(vehicle.id);
+    setVehicleForm({ vehicle_no: vehicle.vehicle_no, route_area: vehicle.route_area });
+  };
+
+  const initiateEditRep = (rep) => {
+    setEditingRepId(rep.id);
+    setRepForm({ rep_code: rep.rep_code, name: rep.name, phone: rep.phone });
+  };
+
+  // Submit Handler: Dynamically switches between POST (Create) and PUT (Update)
   const handleMasterSetupSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -399,21 +420,68 @@ const Distribution = () => {
       const config = { headers: { Authorization: `Bearer ${token}` } };
 
       if (masterSubTab === 'vehicle') {
-        const res = await axios.post('/api/distribution/vehicles', vehicleForm, config);
-        if (res.data.success) {
-          showNotification('success', 'Mobile stock location terminal synchronized.');
-          setVehicleForm({ vehicle_no: '', route_area: '' });
+        if (editingVehicleId) {
+          const res = await axios.put(`/api/distribution/vehicles/${editingVehicleId}`, vehicleForm, config);
+          if (res.data.success) {
+            showNotification('success', 'Mobile stock location terminal updated.');
+            cancelMasterEdit();
+          }
+        } else {
+          const res = await axios.post('/api/distribution/vehicles', vehicleForm, config);
+          if (res.data.success) {
+            showNotification('success', 'Mobile stock location terminal synchronized.');
+            setVehicleForm({ vehicle_no: '', route_area: '' });
+          }
         }
       } else {
-        const res = await axios.post('/api/distribution/sales-reps', repForm, config);
-        if (res.data.success) {
-          showNotification('success', 'Field distribution representative authenticated.');
-          setRepForm({ rep_code: '', name: '', phone: '' });
+        if (editingRepId) {
+          const res = await axios.put(`/api/distribution/sales-reps/${editingRepId}`, repForm, config);
+          if (res.data.success) {
+            showNotification('success', 'Field distribution representative details updated.');
+            cancelMasterEdit();
+          }
+        } else {
+          const res = await axios.post('/api/distribution/sales-reps', repForm, config);
+          if (res.data.success) {
+            showNotification('success', 'Field distribution representative authenticated.');
+            setRepForm({ rep_code: '', name: '', phone: '' });
+          }
         }
       }
       fetchInitialSetupData();
     } catch (err) {
-      showNotification('error', 'Failed to register master data variables.');
+      showNotification('error', err.response?.data?.message || 'Failed to register master data variables.');
+    } finally { setLoading(false); }
+  };
+
+  // Dedicated togglers for managing operational status dynamically via PATCH endpoints
+  const toggleVehicleStatus = async (id) => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await axios.patch(`/api/distribution/vehicles/${id}/toggle-status`, {}, config);
+      if (res.data.success) {
+        showNotification('success', res.data.message || 'Vehicle operational status updated.');
+        fetchInitialSetupData();
+      }
+    } catch (err) {
+      showNotification('error', 'Failed to toggle vehicle status.');
+    } finally { setLoading(false); }
+  };
+
+  const toggleRepStatus = async (id) => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const config = { headers: { Authorization: `Bearer ${token}` } };
+      const res = await axios.patch(`/api/distribution/sales-reps/${id}/toggle-status`, {}, config);
+      if (res.data.success) {
+        showNotification('success', res.data.message || 'Representative operational status updated.');
+        fetchInitialSetupData();
+      }
+    } catch (err) {
+      showNotification('error', 'Failed to toggle representative status.');
     } finally { setLoading(false); }
   };
 
@@ -427,7 +495,7 @@ const Distribution = () => {
   const computedDisplayData = getFilteredDataList();
 
   return (
-    <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans antialiased selection:bg-indigo-500/30">
+    <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans antialiased selection:bg-indigo-500/30 relative">
       
       {/* HEADER BAR */}
       <div className="mb-8 border-b border-indigo-900/40 pb-4 flex justify-between items-center">
@@ -439,12 +507,12 @@ const Distribution = () => {
         </div>
       </div>
 
-      {/* TOAST SYSTEM ALERTS */}
+      {/* FLOATING TOAST NOTIFICATION SYSTEM (Production Style Preview) */}
       {message.text && (
-        <div className={`mb-6 p-3 rounded-xl text-xs font-bold tracking-wide border transition-all duration-300 shadow-sm ${
-          message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+        <div className={`fixed bottom-6 right-6 z-50 px-5 py-3 rounded-xl text-xs font-bold tracking-wide border transition-all duration-300 shadow-2xl flex items-center gap-3 animate-fade-in-up ${
+          message.type === 'success' ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-400' : 'bg-rose-950/90 border-rose-500/50 text-rose-400'
         }`}>
-          {message.text}
+          <span>{message.text}</span>
         </div>
       )}
 
@@ -558,7 +626,7 @@ const Distribution = () => {
                       disabled={loading} 
                       className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs py-2.5 rounded-xl transition-all shadow-md tracking-wide uppercase"
                     >
-                      {loading ? 'Processing Floor Entry...' : 'Verify & Close Shift Logs'}
+                      {loading ? 'Processing...' : 'Verify & Close Shift Logs'}
                     </button>
                     <button type="button" onClick={() => setSelectedDispatch(null)} className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 rounded-xl text-xs font-bold tracking-wide uppercase">Cancel</button>
                   </div>
@@ -567,7 +635,7 @@ const Distribution = () => {
             </div>
           )}
 
-          {/* NEW TAB 4: HISTORICAL TIMELINE CONFIGURATION CONTROL ENGINE */}
+          {/* TAB 4: HISTORICAL TIMELINE CONFIGURATION CONTROL ENGINE */}
           {activeTab === 'history' && (
             <div className="space-y-4">
               <h2 className="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-2">Filter Parameters</h2>
@@ -651,13 +719,15 @@ const Distribution = () => {
             ) : (
               <form onSubmit={handleMasterSetupSubmit} className="space-y-4">
                 <div className="flex bg-slate-950 border border-slate-800/80 p-1 rounded-xl mb-4">
-                  <button type="button" onClick={() => setMasterSubTab('vehicle')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all tracking-wider ${masterSubTab === 'vehicle' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>Lorry Mobile Warehouse</button>
-                  <button type="button" onClick={() => setMasterSubTab('rep')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all tracking-wider ${masterSubTab === 'rep' ? 'bg-indigo-600 text-white' : 'text-slate-400'}`}>Sales Representative</button>
+                  <button type="button" onClick={() => setMasterSubTab('vehicle')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all tracking-wider ${masterSubTab === 'vehicle' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>Lorry Mobile Warehouse</button>
+                  <button type="button" onClick={() => setMasterSubTab('rep')} className={`flex-1 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all tracking-wider ${masterSubTab === 'rep' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>Sales Representative</button>
                 </div>
 
                 {masterSubTab === 'vehicle' ? (
                   <>
-                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Register Lorry Location</h3>
+                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wider border-b border-slate-800/80 pb-2">
+                      {editingVehicleId ? 'Modify Fleet Location Identity' : 'Register Lorry Location'}
+                    </h3>
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1 tracking-wider">Vehicle Registration Plate Number</label>
                       <input type="text" placeholder="e.g. WP-BCA-5623" value={vehicleForm.vehicle_no} onChange={(e) => setVehicleForm({ ...vehicleForm, vehicle_no: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-indigo-500" required />
@@ -669,7 +739,9 @@ const Distribution = () => {
                   </>
                 ) : (
                   <>
-                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Add Field Agent Representative</h3>
+                    <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wider border-b border-slate-800/80 pb-2">
+                      {editingRepId ? 'Update Representative Profile' : 'Add Field Agent Representative'}
+                    </h3>
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1 tracking-wider">Representative Staff Identifier Code</label>
                       <input type="text" placeholder="e.g. REP-42" value={repForm.rep_code} onChange={(e) => setRepForm({ ...repForm, rep_code: e.target.value })} className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-indigo-500" required />
@@ -685,9 +757,16 @@ const Distribution = () => {
                   </>
                 )}
 
-                <button type="submit" disabled={loading} className="w-full bg-indigo-600 hover:bg-indigo-700 font-bold text-xs py-2.5 rounded-xl transition-all tracking-wide uppercase">
-                  Save System Constants
-                </button>
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" disabled={loading} className="flex-1 bg-indigo-600 hover:bg-indigo-700 font-bold text-xs py-2.5 rounded-xl transition-all tracking-wide uppercase shadow-md shadow-indigo-600/20">
+                    {(editingVehicleId || editingRepId) ? 'Save Updates' : 'Commit New Entry'}
+                  </button>
+                  {(editingVehicleId || editingRepId) && (
+                    <button type="button" onClick={cancelMasterEdit} className="bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs px-4 rounded-xl transition-all uppercase tracking-wide">
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </form>
             )
           )}
@@ -729,7 +808,7 @@ const Distribution = () => {
                             <input 
                               type="number" 
                               min="0" 
-                              value={item.new_loaded_qty || ''} 
+                              value={item.new_loaded_qty === 0 ? '' : item.new_loaded_qty} 
                               placeholder="0"
                               onChange={(e) => handleNewLoadQtyChange(item.final_item_id, e.target.value)}
                               className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-center font-mono font-bold text-indigo-400 focus:outline-none focus:border-indigo-500 text-xs" 
@@ -773,7 +852,7 @@ const Distribution = () => {
                           <td className="p-3 font-bold text-slate-300">{trip.sales_rep?.name}</td>
                           <td className="p-3 text-center"><span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-400">LOADED OUT</span></td>
                           <td className="p-3 text-center">
-                            <button onClick={() => activateEveningReconcileMode(trip)} className="bg-purple-950 border border-purple-800/80 text-purple-300 font-black px-3 py-1 rounded-lg text-[10px] tracking-wider uppercase hover:bg-purple-900 transition-all">
+                            <button onClick={() => activateEveningReconcileMode(trip)} className="bg-purple-950 border border-purple-800/80 text-purple-300 font-black px-3 py-1 rounded-lg text-[10px] tracking-wider uppercase hover:bg-purple-900 transition-all shadow-md">
                               Run Ledger Audit
                             </button>
                           </td>
@@ -850,7 +929,7 @@ const Distribution = () => {
             </>
           )}
 
-          {/* NEW TAB 4 ACTION MODE: HISTORICAL PREVIEW LOGS AND MATRIX SPLITS LIST */}
+          {/* TAB 4 ACTION MODE: WELL-ARRANGED HISTORICAL PREVIEW MATRIX */}
           {activeTab === 'history' && (
             <>
               <h2 className="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-4">Historical Logistics Statements Summary Log</h2>
@@ -858,48 +937,63 @@ const Distribution = () => {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-900 text-slate-400 border-b border-slate-800 uppercase text-[9px] font-bold tracking-wider sticky top-0 z-10">
-                      <th className="p-3">Voyage Summary</th>
-                      <th className="p-3">Sales Agent</th>
-                      <th className="p-3 text-center">Status</th>
-                      <th className="p-3">Allocated Cargo Item Matrix Details Breakdown</th>
+                      <th className="p-4 w-1/4">Voyage / Representative</th>
+                      <th className="p-4 text-center">Status</th>
+                      <th className="p-4 w-3/5">Cargo Distribution Matrix Analysis</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium font-sans">
                     {historicalRecordsList.length === 0 ? (
-                      <tr><td colSpan="4" className="text-center p-12 text-slate-500 font-bold">No tracking historical statements recorded within this selected period window. Use filter queries.</td></tr>
+                      <tr><td colSpan="3" className="text-center p-12 text-slate-500 font-bold">No tracking historical statements recorded within this selected period window. Use filter queries.</td></tr>
                     ) : (
                       historicalRecordsList.map((log) => (
-                        <tr key={log.id} className="hover:bg-indigo-600/5 text-slate-300 transition-all align-top">
-                          <td className="p-3 font-mono space-y-1">
-                            <div className="text-slate-400 font-black">{log.dispatch_date}</div>
-                            <div className="text-indigo-400 font-black text-xs">{log.gate_pass_no}</div>
-                            <div className="text-[10px] text-slate-500 font-sans font-bold">Lorry: {log.vehicle?.vehicle_no}</div>
+                        <tr key={log.id} className="hover:bg-indigo-900/10 text-slate-300 transition-all align-top">
+                          
+                          {/* Log Primary Details Section */}
+                          <td className="p-4 space-y-3">
+                            <div className="space-y-0.5">
+                               <div className="text-slate-300 font-bold text-[10px] uppercase tracking-widest">{log.dispatch_date}</div>
+                               <div className="text-indigo-400 font-black text-xs">{log.gate_pass_no}</div>
+                            </div>
+                            <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800 space-y-1">
+                                <div className="text-[10px] text-slate-400 font-sans font-bold flex justify-between"><span>Fleet:</span><span className="text-slate-200">{log.vehicle?.vehicle_no}</span></div>
+                                <div className="text-[10px] text-slate-400 font-sans font-bold flex justify-between"><span>Agent:</span><span className="text-slate-200">{log.sales_rep?.name || 'N/A'}</span></div>
+                            </div>
                           </td>
-                          <td className="p-3 font-sans">
-                            <div className="font-bold text-slate-200">{log.sales_rep?.name || 'N/A'}</div>
-                            <div className="text-[10px] text-slate-500 font-mono font-bold">{log.sales_rep?.rep_code || '-'}</div>
-                          </td>
-                          <td className="p-3 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border ${
-                              log.status === 'reconciled' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
-                              log.status === 'unloaded' ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400' : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                          
+                          {/* Log Status Identifier Section */}
+                          <td className="p-4 text-center">
+                            <span className={`px-2.5 py-1 rounded text-[9px] font-black uppercase tracking-wider border shadow-sm ${
+                              log.status === 'reconciled' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 shadow-emerald-500/5' :
+                              log.status === 'unloaded' ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400 shadow-indigo-500/5' : 'bg-amber-500/10 border-amber-500/30 text-amber-400 shadow-amber-500/5'
                             }`}>
                               {log.status}
                             </span>
                           </td>
-                          <td className="p-2">
-                            <div className="bg-slate-950/60 border border-slate-800/50 rounded-lg p-2 space-y-1.5 max-h-[120px] overflow-y-auto">
-                              {log.items?.map((ch, idx) => (
-                                <div key={idx} className="flex justify-between items-center text-[11px] border-b border-slate-900 pb-1 last:border-0">
-                                  <span className="font-bold text-slate-400 truncate max-w-[120px]">{ch.item?.item_name || `ID: ${ch.final_item_id}`}</span>
-                                  <div className="flex gap-3 font-mono text-[10px] font-bold">
-                                    <span title="Loaded Total" className="text-slate-500">L:{ch.total_qty}</span>
-                                    <span title="Actual Sales" className="text-indigo-400">S:{ch.actual_sales ?? 0}</span>
-                                    <span title="Damaged Qty" className="text-rose-400">D:{ch.damaged_qty ?? 0}</span>
-                                    <span title="Remaining Balance" className="text-emerald-400">R:{ch.remaining_qty ?? 0}</span>
+
+                          {/* Re-arranged Well-Structured Items Grid Detail Window */}
+                          <td className="p-3">
+                            <div className="bg-slate-950/80 border border-slate-800 rounded-lg overflow-hidden shadow-inner">
+                              <div className="grid grid-cols-5 text-[9px] uppercase font-black text-slate-500 bg-slate-900/60 p-2 border-b border-slate-800">
+                                 <span className="col-span-2">Product Reference</span>
+                                 <span className="text-center">Load Limits</span>
+                                 <span className="text-center">Sales Metric</span>
+                                 <span className="text-right pr-2">Return Checks</span>
+                              </div>
+                              <div className="max-h-[140px] overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                                {log.items?.map((ch, idx) => (
+                                  <div key={idx} className="grid grid-cols-5 items-center text-[11px] hover:bg-slate-900/40 p-1 rounded transition-colors">
+                                    <span className="col-span-2 font-bold text-slate-300 truncate pr-2" title={ch.item?.item_name}>{ch.item?.item_name || `ID: ${ch.final_item_id}`}</span>
+                                    <span className="text-center font-mono font-bold text-slate-500">{ch.total_qty}</span>
+                                    <span className="text-center font-mono font-bold text-indigo-400">{ch.actual_sales ?? 0}</span>
+                                    <span className="text-right font-mono font-bold pr-2 flex justify-end gap-1.5">
+                                      {ch.damaged_qty > 0 && <span className="text-rose-400" title="Damaged">D:{ch.damaged_qty}</span>}
+                                      {ch.remaining_qty > 0 && <span className="text-emerald-400" title="Returned to Warehouse/Lorry">R:{ch.remaining_qty}</span>}
+                                      {ch.damaged_qty === 0 && ch.remaining_qty === 0 && <span className="text-slate-600">-</span>}
+                                    </span>
                                   </div>
-                                </div>
-                              ))}
+                                ))}
+                              </div>
                             </div>
                           </td>
                         </tr>
@@ -934,7 +1028,7 @@ const Distribution = () => {
                           <th className="p-3">Contact Secure Phone</th>
                         </>
                       )}
-                      <th className="p-3 text-center">Operational Status</th>
+                      <th className="p-3 text-center w-40">Actions Console</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -968,9 +1062,28 @@ const Distribution = () => {
                             </>
                           )}
                           <td className="p-3 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider border ${data.is_active ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-slate-800 border-slate-700 text-slate-500'}`}>
-                              {data.is_active ? 'Active' : 'Inactive'}
-                            </span>
+                            <div className="flex items-center justify-center gap-1.5">
+                              {/* Integrated Edit Context Trigger Action */}
+                              <button 
+                                onClick={() => masterSubTab === 'vehicle' ? initiateEditVehicle(data) : initiateEditRep(data)} 
+                                className="px-2 py-1 rounded text-[9px] font-black uppercase tracking-wider bg-slate-800 border border-slate-700 text-slate-300 hover:bg-indigo-600 hover:text-white hover:border-indigo-500 transition-all"
+                              >
+                                Edit
+                              </button>
+                              
+                              {/* Advanced Dual-State Toggle Action Button Component */}
+                              <button 
+                                onClick={() => masterSubTab === 'vehicle' ? toggleVehicleStatus(data.id) : toggleRepStatus(data.id)} 
+                                className={`px-2 py-1 rounded text-[9px] font-black uppercase tracking-wider border transition-all ${
+                                  data.is_active 
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/40' 
+                                    : 'bg-rose-950 border-rose-900/60 text-rose-500 hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/40'
+                                }`}
+                                title={data.is_active ? 'Click to deactivate operational status' : 'Click to reactivate operational status'}
+                              >
+                                {data.is_active ? 'Active' : 'Inactive'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -989,7 +1102,7 @@ const Distribution = () => {
       {/* EMBEDDED MODAL INTERFACE COMPONENTS: RAW WINDOWS POPUPS OVERRIDES    */}
       {/* ==================================================================== */}
       {customModal.show && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all duration-300">
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center z-[60] p-4 transition-all duration-300">
           <div className="bg-slate-900 border border-purple-900/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 transform transition-all scale-100">
             <h3 className="text-xs font-black text-purple-400 uppercase tracking-wider border-b border-slate-800/80 pb-2">{customModal.title}</h3>
             <p className="text-xs text-slate-300 leading-relaxed font-bold">{customModal.message}</p>

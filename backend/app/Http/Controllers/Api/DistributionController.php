@@ -20,9 +20,21 @@ class DistributionController extends Controller
     // MASTER DATA CONFIGURATIONS
     // ==========================================
     
+    /**
+     * Get all vehicles with live stocks
+     */
     public function getVehicles()
     {
         $vehicles = Vehicle::with('liveStocks')->get();
+        return response()->json(['success' => true, 'data' => $vehicles]);
+    }
+
+    /**
+     * Get ONLY ACTIVE vehicles for selection dropdowns
+     */
+    public function getActiveVehicles()
+    {
+        $vehicles = Vehicle::where('is_active', 1)->get();
         return response()->json(['success' => true, 'data' => $vehicles]);
     }
 
@@ -37,9 +49,50 @@ class DistributionController extends Controller
         return response()->json(['success' => true, 'message' => 'Mobile location vehicle registered.', 'data' => $vehicle]);
     }
 
+    /**
+     * Update vehicle details
+     */
+    public function updateVehicle(Request $request, $id)
+    {
+        $vehicle = Vehicle::findOrFail($id);
+
+        $validated = $request->validate([
+            'vehicle_no' => 'required|string|unique:vehicles,vehicle_no,' . $id,
+            'route_area' => 'required|string'
+        ]);
+
+        $vehicle->update($validated);
+        return response()->json(['success' => true, 'message' => 'Vehicle details updated successfully.', 'data' => $vehicle]);
+    }
+
+    /**
+     * Toggle Vehicle Active/Inactive Status
+     */
+    public function toggleVehicleStatus($id)
+    {
+        $vehicle = Vehicle::findOrFail($id);
+        $vehicle->is_active = !$vehicle->is_active;
+        $vehicle->save();
+
+        $status = $vehicle->is_active ? 'Activated' : 'Deactivated';
+        return response()->json(['success' => true, 'message' => "Vehicle successfully {$status}!", 'data' => $vehicle]);
+    }
+
+    /**
+     * Get all sales representatives
+     */
     public function getSalesReps()
     {
         return response()->json(['success' => true, 'data' => SalesRep::all()]);
+    }
+
+    /**
+     * Get ONLY ACTIVE sales representatives for selection dropdowns
+     */
+    public function getActiveSalesReps()
+    {
+        $reps = SalesRep::where('is_active', 1)->get();
+        return response()->json(['success' => true, 'data' => $reps]);
     }
 
     public function storeSalesRep(Request $request)
@@ -52,6 +105,36 @@ class DistributionController extends Controller
 
         $rep = SalesRep::create($validated);
         return response()->json(['success' => true, 'message' => 'Sales representative registered.', 'data' => $rep]);
+    }
+
+    /**
+     * Update sales representative details
+     */
+    public function updateSalesRep(Request $request, $id)
+    {
+        $rep = SalesRep::findOrFail($id);
+
+        $validated = $request->validate([
+            'rep_code' => 'required|string|unique:sales_reps,rep_code,' . $id,
+            'name' => 'required|string',
+            'phone' => 'required|string'
+        ]);
+
+        $rep->update($validated);
+        return response()->json(['success' => true, 'message' => 'Sales representative updated successfully.', 'data' => $rep]);
+    }
+
+    /**
+     * Toggle Sales Rep Active/Inactive Status
+     */
+    public function toggleSalesRepStatus($id)
+    {
+        $rep = SalesRep::findOrFail($id);
+        $rep->is_active = !$rep->is_active;
+        $rep->save();
+
+        $status = $rep->is_active ? 'Activated' : 'Deactivated';
+        return response()->json(['success' => true, 'message' => "Sales representative successfully {$status}!", 'data' => $rep]);
     }
 
     public function getMainStockItems()
@@ -340,6 +423,6 @@ class DistributionController extends Controller
         $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.dispatch_history', compact('history', 'request'));
         
         // Return structured attachment stream
-        return $pdf->download('Logistics_Report_' . $request->start_date . '_to_' . $request->end_date . '.pdf');
+        return $pdf->download('Logistics_Report_' . $request->start_date . '.pdf');
     }
 }

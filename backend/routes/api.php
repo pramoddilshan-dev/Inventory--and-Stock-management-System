@@ -154,6 +154,16 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/dispatch-history', [DistributionController::class, 'getDispatchHistory']);
         Route::get('/dispatch-history-pdf', [DistributionController::class, 'downloadHistoryPdf']);
 
+        // --- Vehicles Management ---
+        Route::get('/vehicles/active', [DistributionController::class, 'getActiveVehicles']);
+        Route::put('/vehicles/{id}', [DistributionController::class, 'updateVehicle']);
+        Route::patch('/vehicles/{id}/toggle-status', [DistributionController::class, 'toggleVehicleStatus']);
+
+        // --- Sales Reps Management ---
+        Route::get('/sales-reps/active', [DistributionController::class, 'getActiveSalesReps']);
+        Route::put('/sales-reps/{id}', [DistributionController::class, 'updateSalesRep']);
+        Route::patch('/sales-reps/{id}/toggle-status', [DistributionController::class, 'toggleSalesRepStatus']);
+
     });
 
 

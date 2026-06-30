@@ -63,6 +63,9 @@ class FinalProductionController extends Controller
             'shelf_life' => 'nullable|string|max:255',
         ]);
 
+        $validated['cost_price'] = $validated['cost_price'] ?? 0;
+        $validated['selling_price'] = $validated['selling_price'] ?? 0;
+
         $item = FinalItem::create($validated);
 
         return response()->json([
@@ -87,6 +90,9 @@ class FinalProductionController extends Controller
             'selling_price' => 'nullable|numeric',
             'shelf_life' => 'nullable|string|max:255',
         ]);
+
+        $validated['cost_price'] = $validated['cost_price'] ?? 0;
+        $validated['selling_price'] = $validated['selling_price'] ?? 0;
 
         $item->update($validated);
         return response()->json(['success' => true, 'message' => 'Item updated successfully!', 'data' => $item]);

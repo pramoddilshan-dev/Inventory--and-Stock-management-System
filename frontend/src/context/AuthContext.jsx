@@ -12,7 +12,8 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (token) {
-            axios.get('/user')
+            // Appended /api to resolve route mapping in the production environment
+            axios.get('/api/user')
                 .then(res => setUser(res.data))
                 .catch(() => localStorage.removeItem('token'))
                 .finally(() => setLoading(false));
@@ -21,29 +22,37 @@ export const AuthProvider = ({ children }) => {
         }
     }, []);
 
+    /**
+     * Handles user authentication via email and password
+     * @param {string} email 
+     * @param {string} password 
+     */
     const login = async (email, password) => {
-    try {
-        console.log("Attempting to login with:", email); // Debugging
-        
-        // මම මෙතන direct axios නෙමෙයි ඔයාගේ instance එක පාවිච්චි කරනවා
-        const res = await axios.post('/login', { email, password });
-        
-        console.log("Response received:", res.data); // Debugging
+        try {
+            console.log("Attempting to login with:", email); // Debugging
+            
+            // Route updated to /api/login to communicate with the Laravel API routing standard
+            const res = await axios.post('/api/login', { email, password });
+            
+            console.log("Response received:", res.data); // Debugging
 
-        if (res.data.access_token) {
-            localStorage.setItem('token', res.data.access_token);
-            setUser(res.data.user);
-            console.log("Login Successful! Redirecting...");
-            navigate('/'); // Dashboard එකට හරි reports වලට හරි යවන්න
-        } else {
-            console.error("Token not found in response");
+            if (res.data.access_token) {
+                localStorage.setItem('token', res.data.access_token);
+                setUser(res.data.user);
+                console.log("Login Successful! Redirecting...");
+                navigate('/'); // Redirect user to dashboard/home page
+            } else {
+                console.error("Token not found in response");
+            }
+        } catch (err) {
+            console.error("Login Error:", err.response?.data || err.message);
+            throw err; // Throws error to display appropriate messages inside the login component
         }
-    } catch (err) {
-        console.error("Login Error:", err.response?.data || err.message);
-        throw err; // මේක throw කරාම තමයි Login.jsx එකේ error message එක පෙන්වන්නේ
-    }
-};
+    };
 
+    /**
+     * Handles user logout actions and unsets authentication token
+     */
     const logout = () => {
         localStorage.removeItem('token');
         setUser(null);
