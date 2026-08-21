@@ -11,18 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('production_handlers', function (Blueprint $table) {
-            $table->string('handler_code', 100)->nullable()->after('id');
-        });
+        if (!Schema::hasColumn('production_handlers', 'handler_code')) {
+            Schema::table('production_handlers', function (Blueprint $table) {
+                $table->string('handler_code', 100)->nullable()->after('id');
+            });
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::table('production_handlers', function (Blueprint $table) {
-            $table->dropColumn('handler_code');
-        });
+        if (Schema::hasColumn('production_handlers', 'handler_code')) {
+            Schema::table('production_handlers', function (Blueprint $table) {
+                $table->dropColumn('handler_code');
+            });
+        }
     }
 };

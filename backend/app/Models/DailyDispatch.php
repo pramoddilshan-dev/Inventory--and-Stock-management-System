@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DailyDispatch extends Model
 {
-    protected $fillable = ['dispatch_date', 'gate_pass_no', 'vehicle_id', 'sales_rep_id', 'status', 'user_id'];
+    protected $fillable = ['dispatch_date', 'gate_pass_no', 'vehicle_id', 'sales_rep_id', 'route', 'status', 'user_id'];
 
     public function vehicle(): BelongsTo { return $this->belongsTo(Vehicle::class); }
     public function salesRep(): BelongsTo { return $this->belongsTo(SalesRep::class); }

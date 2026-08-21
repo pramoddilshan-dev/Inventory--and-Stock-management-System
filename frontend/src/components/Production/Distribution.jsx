@@ -31,7 +31,8 @@ const Distribution = () => {
   const [dispatchForm, setDispatchForm] = useState({
     vehicle_id: '',
     sales_rep_id: '',
-    dispatch_date: getCurrentDateString()
+    dispatch_date: getCurrentDateString(),
+    route: '' // 🌟 NEW: Fleet tracking route string state parameter
   });
 
   // Evening Reconciliation State
@@ -62,12 +63,18 @@ const Distribution = () => {
   const [message, setMessage] = useState({ type: '', text: '' });
   const [customModal, setCustomModal] = useState({ show: false, title: '', message: '', onConfirm: null });
 
+  // 🌟 NEW: Local search parameters to prevent grid overlaps or state mutations
+  const [morningSearchQuery, setMorningSearchQuery] = useState('');
+  const [liveStockSearchQuery, setLiveStockSearchQuery] = useState('');
+
   // Initial Boot: Fetch configuration dependencies
   useEffect(() => {
     fetchInitialSetupData();
     // Reset view tracking data on view shifts to prevent overlapping states
     setSelectedVehicleStockData(null);
     setSelectedVehicleNo('');
+    setMorningSearchQuery(''); // 🌟 NEW: Flush morning search parameters on view alterations
+    setLiveStockSearchQuery(''); // 🌟 NEW: Flush stock checking query bounds on view shifts
     cancelMasterEdit(); // Clear active edits when tabs change
   }, [activeTab, masterSubTab]);
 
@@ -277,14 +284,16 @@ const Distribution = () => {
         vehicle_id: dispatchForm.vehicle_id,
         sales_rep_id: dispatchForm.sales_rep_id,
         dispatch_date: dispatchForm.dispatch_date,
+        route: dispatchForm.route, // 🌟 NEW: Appended typed journey route payload parameters
         items: filteredItemsToSend
       };
 
       const res = await axios.post('/api/distribution/load-stock', payload, config);
       if (res.data.success) {
         showNotification('success', `Dispatch generated successfully! Gate Pass: ${res.data.gate_pass}`);
-        setDispatchForm({ vehicle_id: '', sales_rep_id: '', dispatch_date: getCurrentDateString() });
+        setDispatchForm({ vehicle_id: '', sales_rep_id: '', dispatch_date: getCurrentDateString(), route: '' }); // 🌟 NEW: Resets route state
         setBulkLoadItems([]);
+        setMorningSearchQuery(''); // 🌟 NEW: Clears current bulk list search state context
         fetchInitialSetupData();
       }
     } catch (err) {
@@ -494,6 +503,19 @@ const Distribution = () => {
 
   const computedDisplayData = getFilteredDataList();
 
+  // 🌟 NEW: Compute filtered datasets based on live search parameters
+  const filteredBulkLoadItems = bulkLoadItems.filter(item => 
+    item.item_name.toLowerCase().includes(morningSearchQuery.toLowerCase()) ||
+    item.item_code.toLowerCase().includes(morningSearchQuery.toLowerCase())
+  );
+
+  const filteredLiveStockData = selectedVehicleStockData 
+    ? selectedVehicleStockData.filter(st => 
+        st.item_name.toLowerCase().includes(liveStockSearchQuery.toLowerCase()) ||
+        st.item_code.toLowerCase().includes(liveStockSearchQuery.toLowerCase())
+      )
+    : [];
+
   return (
     <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans antialiased selection:bg-indigo-500/30 relative">
       
@@ -573,6 +595,18 @@ const Distribution = () => {
                 </select>
               </div>
 
+              {/* 🌟 NEW: Added Text Input Field for Route Tracking Registration */}
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1 tracking-wider">Journey Distribution Route</label>
+                <input 
+                  type="text" 
+                  placeholder="e.g. Route 05 / Southern Bounds" 
+                  value={dispatchForm.route} 
+                  onChange={(e) => setDispatchForm({ ...dispatchForm, route: e.target.value })} 
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 font-medium focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-400 ml-1 mb-1 tracking-wider">Dispatch Date</label>
                 <input 
@@ -605,6 +639,8 @@ const Distribution = () => {
                     <div className="text-[11px] font-mono text-slate-400 font-semibold">Gatepass No: <span className="text-indigo-400 font-bold">{selectedDispatch.gate_pass_no}</span></div>
                     <div className="text-[11px] font-mono text-slate-400 font-semibold">Truck Fleet: <span className="text-slate-200 font-bold">{selectedDispatch.vehicle?.vehicle_no}</span></div>
                     <div className="text-[11px] font-mono text-slate-400 font-semibold">Rep Account: <span className="text-slate-200 font-bold">{selectedDispatch.sales_rep?.name}</span></div>
+                    {/* 🌟 NEW: Appended Route presentation element context to Evening Desk Sidebar */}
+                    <div className="text-[11px] font-mono text-slate-400 font-semibold">Tracked Route: <span className="text-emerald-400 font-bold">{selectedDispatch.route || 'No Route Assigned'}</span></div>
                   </div>
 
                   <div>
@@ -691,17 +727,29 @@ const Distribution = () => {
                   <h3 className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Live Stock: {selectedVehicleNo}</h3>
                   <button 
                     type="button" 
-                    onClick={() => { setSelectedVehicleStockData(null); setSelectedVehicleNo(''); }}
+                    onClick={() => { setSelectedVehicleStockData(null); setSelectedVehicleNo(''); setLiveStockSearchQuery(''); }}
                     className="text-[10px] text-slate-400 hover:text-slate-200 uppercase font-black bg-slate-800 px-2.5 py-1 rounded-lg transition-all"
                   >
                     Back
                   </button>
                 </div>
-                <div className="max-h-[350px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
-                  {selectedVehicleStockData.length === 0 ? (
-                    <p className="text-xs text-slate-500 italic text-center py-4 font-medium">No live inventory currently loaded inside this lorry truck.</p>
+
+                {/* 🌟 NEW: Live Stock Search Filter Field */}
+                <div>
+                  <input 
+                    type="text"
+                    placeholder="Search live stock item by name/code..."
+                    value={liveStockSearchQuery}
+                    onChange={(e) => setLiveStockSearchQuery(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-medium placeholder-slate-500"
+                  />
+                </div>
+
+                <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                  {filteredLiveStockData.length === 0 ? (
+                    <p className="text-xs text-slate-500 italic text-center py-4 font-medium">No matching live inventory items found.</p>
                   ) : (
-                    selectedVehicleStockData.map((st, index) => (
+                    filteredLiveStockData.map((st, index) => (
                       <div key={index} className="bg-slate-950 p-2.5 border border-slate-800/60 rounded-xl flex justify-between items-center">
                         <div>
                           <div className="text-xs font-bold text-slate-200">{st.item_name}</div>
@@ -781,10 +829,25 @@ const Distribution = () => {
           {/* TAB 1 ACTION MODE: MASS MASTER LIST CHECKBOX LINE LAYOUT ELEMENTS */}
           {activeTab === 'dispatch' && (
             <>
-              <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-4">Bulk Fleet Loading Matrix Layout</h2>
+              {/* 🌟 NEW: Layout Header restructured to cleanly accommodate search input filter limits */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <h2 className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Bulk Fleet Loading Matrix Layout</h2>
+                {dispatchForm.vehicle_id && (
+                  <input 
+                    type="text" 
+                    placeholder="Search item name or code..." 
+                    value={morningSearchQuery}
+                    onChange={(e) => setMorningSearchQuery(e.target.value)}
+                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-full sm:w-64 font-medium font-sans"
+                  />
+                )}
+              </div>
+              
               <div className="overflow-y-auto flex-1 pr-1 border border-slate-800 rounded-xl bg-slate-950/60">
                 {!dispatchForm.vehicle_id ? (
                   <div className="text-center p-12 text-slate-500 font-bold text-xs">Assign a dynamic target fleet warehouse location on your left control console to initialize cross-grid allocation inputs.</div>
+                ) : filteredBulkLoadItems.length === 0 ? (
+                  <div className="text-center p-12 text-slate-500 font-bold text-xs">No matching master inventory products discovered.</div>
                 ) : (
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
@@ -798,7 +861,8 @@ const Distribution = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60 font-medium">
-                      {bulkLoadItems.map((item) => (
+                      {/* 🌟 NEW: Mapped through filtered list bounds instead of raw bulk entries */}
+                      {filteredBulkLoadItems.map((item) => (
                         <tr key={item.final_item_id} className="hover:bg-emerald-600/5 transition-all text-slate-300">
                           <td className="p-3 font-mono text-emerald-400 font-bold">{item.item_code}</td>
                           <td className="p-3 font-bold text-slate-200">{item.item_name}</td>
@@ -836,13 +900,14 @@ const Distribution = () => {
                       <th className="p-3">Gate Pass No</th>
                       <th className="p-3">Lorry Terminal No</th>
                       <th className="p-3">Assigned Sales Agent</th>
+                      <th className="p-3">Journey Route</th> {/* 🌟 NEW: Column header to display route parameters */}
                       <th className="p-3 text-center">Status</th>
                       <th className="p-3 text-center">Action Console</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-medium">
                     {computedDisplayData.length === 0 ? (
-                      <tr><td colSpan="6" className="text-center p-8 text-slate-500 font-bold">All fleets reconciled. Outstanding pending tracking registers cleared.</td></tr>
+                      <tr><td colSpan="7" className="text-center p-8 text-slate-500 font-bold">All fleets reconciled. Outstanding pending tracking registers cleared.</td></tr>
                     ) : (
                       computedDisplayData.map((trip) => (
                         <tr key={trip.id} className="hover:bg-purple-600/5 text-slate-300 transition-all">
@@ -850,6 +915,7 @@ const Distribution = () => {
                           <td className="p-3 font-mono font-bold text-purple-400">{trip.gate_pass_no}</td>
                           <td className="p-3 font-bold text-slate-200">{trip.vehicle?.vehicle_no}</td>
                           <td className="p-3 font-bold text-slate-300">{trip.sales_rep?.name}</td>
+                          <td className="p-3 font-mono font-bold text-indigo-400">{trip.route || '-'}</td> {/* 🌟 NEW: Render route tracking column index cells */}
                           <td className="p-3 text-center"><span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-500/10 border border-amber-500/30 text-amber-400">LOADED OUT</span></td>
                           <td className="p-3 text-center">
                             <button onClick={() => activateEveningReconcileMode(trip)} className="bg-purple-950 border border-purple-800/80 text-purple-300 font-black px-3 py-1 rounded-lg text-[10px] tracking-wider uppercase hover:bg-purple-900 transition-all shadow-md">
@@ -958,6 +1024,8 @@ const Distribution = () => {
                             <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800 space-y-1">
                                 <div className="text-[10px] text-slate-400 font-sans font-bold flex justify-between"><span>Fleet:</span><span className="text-slate-200">{log.vehicle?.vehicle_no}</span></div>
                                 <div className="text-[10px] text-slate-400 font-sans font-bold flex justify-between"><span>Agent:</span><span className="text-slate-200">{log.sales_rep?.name || 'N/A'}</span></div>
+                                {/* 🌟 NEW: Render the route parameter indicator directly on the historical layout summary logs */}
+                                <div className="text-[10px] text-slate-400 font-sans font-bold flex justify-between"><span>Route:</span><span className="text-emerald-400 font-mono font-bold truncate max-w-[100px]">{log.route || '-'}</span></div>
                             </div>
                           </td>
                           

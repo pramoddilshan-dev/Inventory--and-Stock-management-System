@@ -192,6 +192,7 @@ class DistributionController extends Controller
             'vehicle_id' => 'required|exists:vehicles,id',
             'sales_rep_id' => 'required|exists:sales_reps,id',
             'dispatch_date' => 'required|date',
+            'route' => 'nullable|string|max:255', // 🌟 NEW: Added validation for the daily dispatch lorry route
             'items' => 'required|array|min:1',
             'items.*.final_item_id' => 'required',
             'items.*.new_loaded_qty' => 'required|integer|min:0'
@@ -217,6 +218,7 @@ class DistributionController extends Controller
                 'gate_pass_no' => $gatePassNo,
                 'vehicle_id' => $request->vehicle_id,
                 'sales_rep_id' => $request->sales_rep_id,
+                'route' => $request->route, // 🌟 NEW: Save the typed text route directly into the dispatch tracking log
                 'status' => 'loaded',
                 'user_id' => auth()->id() ?? 1
             ]);

@@ -76,7 +76,7 @@ const UserManagement = () => {
                 await axios.put(`/users/${currentUser.id}`, currentUser);
                 toast.success('User details updated successfully!', { id: loadId });
             } else {
-                await axios.post('/register', currentUser);
+                await axios.post('/users', currentUser); 
                 toast.success('User account created!', { id: loadId });
             }
             
